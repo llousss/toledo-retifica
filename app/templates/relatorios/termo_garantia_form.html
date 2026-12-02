@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+
+{% block content %}
+{% set fd = form_data or {} %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold mb-0"><i class="bi bi-shield-check"></i> Termo de Garantia — OS #{{ ordem.id }}</h2>
+        <a href="{{ url_for('relatorios.relatorio_documentos') }}" class="btn btn-outline-secondary fw-bold shadow-sm">
+            <i class="bi bi-arrow-left"></i> Voltar
+        </a>
+    </div>
+
+    <form method="POST" action="{{ url_for('relatorios.gerenciar_termo_garantia', fechamento_id=fechamento.id) }}">
+
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-dark text-white fw-bold">
+                <i class="bi bi-person-badge"></i> Dados da OS / Cliente / Veículo
+            </div>
+            <div class="card-body bg-light">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Cliente</label>
+                        <input type="text" name="cliente_nome" class="form-control" value="{{ fd.get('cliente_nome', termo.cliente_nome if termo else (ordem.cliente.nome if ordem.cliente else '')) }}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">CPF/CNPJ</label>
+                        <input type="text" name="cliente_documento" class="form-control" value="{{ fd.get('cliente_documento', termo.cliente_documento if termo else (ordem.cliente.rg_cnpj if ordem.cliente else '')) }}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold">Telefone</label>
+                        <input type="text" name="cliente_telefone" class="form-control" value="{{ fd.get('cliente_telefone', termo.cliente_telefone if termo else (ordem.cliente.celular if ordem.cliente else '')) }}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Vendedor / Responsável</label>
+                        <input type="text" name="responsavel_nome" class="form-control" value="{{ fd.get('responsavel_nome', termo.responsavel_nome if termo else (ordem.vendedor_nome or (ordem.vendedor.nome if ordem.vendedor else ''))) }}">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Endereço</label>
+                        <input type="text" name="cliente_endereco" class="form-control" value="{{ fd.get('cliente_endereco', termo.cliente_endereco if termo else (ordem.cliente.endereco if ordem.cliente else '')) }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Veículo / Motor</label>
+                        <input type="text" name="veiculo_motor" class="form-control" value="{{ fd.get('veiculo_motor', termo.veiculo_motor if termo else (ordem.veiculo_motor or '')) }}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold">Placa</label>
+                        <input type="text" name="veiculo_placa" class="form-control" value="{{ fd.get('veiculo_placa', termo.veiculo_placa if termo else (ordem.veiculo.placa if ordem.veiculo else '')) }}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold">KM</label>
+                        <input type="number" name="km_atual" class="form-control" value="{{ fd.get('km_atual', termo.km_atual if termo else (ordem.km_atual or '')) }}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold">Data de Emissão</label>
+                        <input type="date" name="data_emissao" class="form-control" value="{{ fd.get('data_emissao', (termo.data_emissao if termo else ordem.data_emissao.date() if ordem.data_emissao else '')) }}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold">Data de Saída</label>
+                        <input type="date" name="data_saida" class="form-control" value="{{ fd.get('data_saida', (termo.data_saida if termo else ordem.data_saida_veiculo or '')) }}">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-dark text-white fw-bold">
+                <i class="bi bi-file-earmark-text"></i> Dados do Termo de Garantia
+            </div>
+            <div class="card-body bg-light">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Descrição da Cobertura</label>
+                        <textarea name="descricao_cobertura" class="form-control" rows="3">{{ fd.get('descricao_cobertura', termo.descricao_cobertura if termo else '') }}</textarea>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Prazo de Garantia</label>
+                        <input type="text" name="prazo_garantia" class="form-control" placeholder="Ex: 90 dias" value="{{ fd.get('prazo_garantia', termo.prazo_garantia if termo else '') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Data de Início</label>
+                        <input type="date" name="data_inicio" class="form-control" value="{{ fd.get('data_inicio', termo.data_inicio if termo else '') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Data de Término</label>
+                        <input type="date" name="data_termino" class="form-control" value="{{ fd.get('data_termino', termo.data_termino if termo else '') }}">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Condições</label>
+                        <textarea name="condicoes" class="form-control" rows="2">{{ fd.get('condicoes', termo.condicoes if termo else '') }}</textarea>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Exclusões</label>
+                        <textarea name="exclusoes" class="form-control" rows="2">{{ fd.get('exclusoes', termo.exclusoes if termo else '') }}</textarea>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Observações</label>
+                        <textarea name="observacoes" class="form-control" rows="2">{{ fd.get('observacoes', termo.observacoes if termo else '') }}</textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Nome do Emissor</label>
+                        <input type="text" name="emissor_nome" class="form-control" value="{{ fd.get('emissor_nome', termo.emissor_nome if termo else '') }}">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Cargo do Emissor</label>
+                        <input type="text" name="emissor_cargo" class="form-control" value="{{ fd.get('emissor_cargo', termo.emissor_cargo if termo else '') }}">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="text-end mb-5">
+            <a href="{{ url_for('relatorios.relatorio_documentos') }}" class="btn btn-outline-secondary px-4 fw-bold shadow-sm">CANCELAR</a>
+            <button type="submit" class="btn btn-primary px-4 fw-bold shadow-sm">
+                <i class="bi bi-save"></i> SALVAR TERMO DE GARANTIA
+            </button>
+        </div>
+    </form>
+</div>
+{% endblock %}

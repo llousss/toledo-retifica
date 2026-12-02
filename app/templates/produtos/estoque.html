@@ -1,0 +1,190 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-0"><i class="bi bi-box-seam text-primary"></i> Controle de Estoque</h2>
+            <small class="text-muted">Gerenciamento físico e níveis de reposição de peças</small>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('produtos.historico_estoque') }}" class="btn btn-primary fw-bold shadow-sm">
+                <i class="bi bi-clock-history"></i> VER HISTÓRICO
+            </a>
+            <a href="{{ url_for('produtos.listar') }}" class="btn btn-outline-secondary fw-bold shadow-sm">
+                <i class="bi bi-list-ul"></i> CATÁLOGO
+            </a>
+        </div>
+    </div>
+
+    {# CARDS DE RESUMO #}
+    <div class="row mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm bg-primary text-white">
+                <div class="card-body">
+                    <h6 class="text-uppercase small fw-bold opacity-75">Total de Itens em Estoque</h6>
+                    <h2 class="fw-bold mb-0">{{ todos|sum(attribute='quantidade_atual')|int }} <small class="fs-6">unidades</small></h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            {% set esgotados = todos|selectattr('quantidade_atual', 'le', 0)|list|length %}
+            <div class="card border-0 shadow-sm {{ 'bg-danger' if esgotados > 0 else 'bg-success' }} text-white">
+                <div class="card-body">
+                    <h6 class="text-uppercase small fw-bold opacity-75">Itens Esgotados</h6>
+                    <h2 class="fw-bold mb-0">{{ esgotados }}</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm bg-dark text-white">
+                <div class="card-body">
+                    <h6 class="text-uppercase small fw-bold opacity-75">Valor Estimado em Peças</h6>
+                    <h2 class="fw-bold mb-0">{{ (todos|map(attribute='valor_total_estoque')|sum)|moeda }}</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# BUSCA E FILTROS #}
+    <div class="card shadow-sm mb-4 bg-light border-0">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('produtos.listar_estoque') }}" class="row g-3 align-items-end">
+                <div class="col-md-5">
+                    <label class="form-label small fw-bold text-uppercase text-muted">Pesquisar Peça / Produto</label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-white border-primary text-primary"><i class="bi bi-search"></i></span>
+                        <input type="text" name="q" class="form-control border-primary"
+                               placeholder="Digite a descrição ou o ID (ex: #10)..."
+                               value="{{ termo_sel or '' }}">
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold text-uppercase text-muted">Filtrar por Status</label>
+                    <select name="status" class="form-select border-primary">
+                        <option value="">Todos os Status</option>
+                        <option value="esgotado" {% if status_sel == 'esgotado' %}selected{% endif %}>Esgotado</option>
+                        <option value="abaixo" {% if status_sel == 'abaixo' %}selected{% endif %}>Abaixo do Mínimo</option>
+                        <option value="normal" {% if status_sel == 'normal' %}selected{% endif %}>Normal</option>
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary w-100 fw-bold shadow-sm">
+                        <i class="bi bi-filter"></i> FILTRAR
+                    </button>
+                    <a href="{{ url_for('produtos.listar_estoque') }}" class="btn btn-outline-secondary w-100 fw-bold">
+                        <i class="bi bi-eraser"></i> LIMPAR
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {# TABELA DE GESTÃO #}
+    <div class="card shadow border-0">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 text-center">
+                    <thead class="table-dark text-uppercase small">
+                        <tr>
+                            <th class="text-start ps-4">Peça / Produto</th>
+                            <th>Unidade</th>
+                            <th>Mínimo</th>
+                            <th>Saldo Atual</th>
+                            <th>Status</th>
+                            <th>Ações de Movimentação</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in itens %}
+                        <tr>
+                            <td class="text-start ps-4">
+                                <span class="fw-bold text-dark text-uppercase">{{ item.descricao }}</span><br>
+                                <small class="text-muted">ID: #{{ item.id }}</small>
+                            </td>
+                            <td><span class="badge bg-light text-dark border">{{ item.unidade_medida }}</span></td>
+                            <td class="text-muted">{{ item.estoque_minimo|int }}</td>
+                            <td class="fw-bold fs-5">
+                                {{ item.quantidade_atual|int }}
+                            </td>
+                            <td>
+                                {# CORREÇÃO AQUI: Alterado de <= para < #}
+                                {% if item.quantidade_atual <= 0 %}
+                                    <span class="badge bg-danger p-2 w-100 shadow-sm text-uppercase">Esgotado</span>
+                                {% elif item.quantidade_atual < item.estoque_minimo %}
+                                    <span class="badge bg-warning text-dark p-2 w-100 shadow-sm text-uppercase">Abaixo do Mínimo</span>
+                                {% else %}
+                                    <span class="badge bg-success p-2 w-100 shadow-sm text-uppercase">Normal</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <button class="btn btn-sm btn-primary fw-bold px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalMovimentar{{ item.id }}">
+                                    <i class="bi bi-arrow-left-right"></i> MOVIMENTAR
+                                </button>
+                            </td>
+                        </tr>
+
+                        {# MODAL DE MOVIMENTAÇÃO #}
+                        <div class="modal fade" id="modalMovimentar{{ item.id }}" tabindex="-1" aria-hidden="true">
+                            <div class="modal-dialog modal-dialog-centered text-dark">
+                                <div class="modal-content border-0 shadow-lg">
+                                    <form action="{{ url_for('produtos.movimentar_estoque', id=item.id) }}" method="POST">
+                                        <input type="hidden" name="filtro_q" value="{{ termo_sel or '' }}">
+                                        <input type="hidden" name="filtro_status" value="{{ status_sel or '' }}">
+                                        <div class="modal-header bg-dark text-white">
+                                            <h5 class="modal-title fw-bold">Movimentar: {{ item.descricao }}</h5>
+                                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                        </div>
+                                        <div class="modal-body p-4">
+                                            <div class="text-center mb-4 p-3 bg-light rounded border">
+                                                <small class="text-muted text-uppercase d-block fw-bold">Saldo Atual Disponível</small>
+                                                <span class="display-6 fw-bold text-primary">{{ item.quantidade_atual|int }}</span>
+                                                <small class="text-muted">{{ item.unidade_medida }}</small>
+                                            </div>
+
+                                            <div class="mb-3">
+                                                <label class="form-label fw-bold small">Tipo de Operação</label>
+                                                <select name="tipo_movimento" class="form-select border-primary" required>
+                                                    <option value="ENTRADA">ENTRADA (Compra / Reposição)</option>
+                                                    <option value="SAIDA">SAÍDA (Ajuste / Perda / Uso)</option>
+                                                </select>
+                                            </div>
+
+                                            <div class="row g-2 mb-3">
+                                                <div class="col-md-4">
+                                                    <label class="form-label fw-bold small">Quantidade</label>
+                                                    <input type="number" step="0.01" name="quantidade" class="form-control" placeholder="0.00" required>
+                                                </div>
+                                                <div class="col-md-8">
+                                                    <label class="form-label fw-bold small">Motivo / Justificativa</label>
+                                                    <input type="text" name="motivo" class="form-control" placeholder="Ex: Compra NF 123, Ajuste de Balanço..." required>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="modal-footer bg-light">
+                                            <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">CANCELAR</button>
+                                            <button type="submit" class="btn btn-primary px-4 fw-bold shadow-sm">CONFIRMAR OPERAÇÃO</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                        {% else %}
+                        <tr>
+                            <td colspan="6" class="py-5 text-muted">
+                                <i class="bi bi-box-x-fill fs-1 opacity-25"></i><br>
+                                {% if termo_sel or status_sel %}
+                                    Nenhuma peça encontrada com os filtros aplicados.
+                                {% else %}
+                                    Nenhuma peça cadastrada no catálogo com a categoria "Peça".
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

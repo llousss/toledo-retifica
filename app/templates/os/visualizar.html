@@ -1,0 +1,370 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container bg-white p-4 shadow border rounded print-container text-dark" id="printableArea">
+
+    {# --- CONTROLE DE FILIAL (APENAS VISUALIZAÇÃO) --- #}
+    <div class="row mb-3 no-print">
+        <div class="col-12 d-flex justify-content-end align-items-center">
+            <div class="form-check form-switch me-4">
+                <input class="form-check-input" type="checkbox" id="toggleValores" onchange="toggleValores()">
+                <label class="form-check-label fw-bold text-secondary small" for="toggleValores" style="cursor: pointer;">Mostrar Valores Unitários</label>
+            </div>
+            <div class="d-inline-flex align-items-center bg-light p-2 rounded border">
+                <label class="fw-bold text-primary small me-2 mb-0"><i class="bi bi-buildings"></i> Base
+                    (Impressão):</label>
+                <select id="seletor_filial_impressao" class="form-select form-select-sm border-primary fw-bold"
+                    style="width: auto;" onchange="alterarCabecalhoFilial(this.value)">
+                    <option value="toledo" {% if os.filial=='toledo' or not os.filial %}selected{% endif %}>Toledo
+                        Retífica</option>
+                    <option value="norte" {% if os.filial=='norte' %}selected{% endif %}>Unidade Norte</option>
+                    <option value="sul" {% if os.filial=='sul' %}selected{% endif %}>Unidade Sul</option>
+                </select>
+            </div>
+        </div>
+    </div>
+    {# --- CABEÇALHO COMPACTADO: QUADRO INSTITUCIONAL --- #}
+    <div class="row mb-2 border border-dark rounded-4 p-2 g-0 align-items-center">
+        {# LADO ESQUERDO: LOGOTIPO (ALTURA REDUZIDA) #}
+        <div class="col-2 text-start">
+            <img id="header_logo" src="{{ url_for('static', filename='img/logotipo_toledo.svg') }}" alt="Logo"
+                style="max-height: 75px; width: auto; display: block; margin-left: 0.6cm;">
+        </div>
+
+        {# CENTRO: DADOS INSTITUCIONAIS (ESPAÇAMENTO TIGHT) #}
+        <div class="col-8 text-center lh-sm">
+            <h4 id="header_nome" class="fw-bold h6 mb-1" style="white-space: nowrap; overflow: visible;">Retífica Exemplo de Motores LTDA</h4>
+            <p id="header_sub" class="mb-1 small fw-bold text-uppercase" style="font-size: 0.75rem;">Diesel - Gasolina -
+                Etanol - GNV</p>
+            <p class="mb-1 small" style="font-size: 0.75rem;"><strong>CNPJ:</strong> <span
+                    id="header_cnpj">00.000.000/0001-91</span></p>
+            <p id="header_endereco" class="mb-0 x-small text-muted" style="font-size: 0.65rem;">Rua Exemplo, 100 - Centro - Cidade/UF</p>
+        </div>
+
+        {# DIREITO: TELEFONES (COMPACTADOS) #}
+        <div class="col-2 text-end lh-1">
+            <p id="header_tel1" class="mb-2 fw-bold small">Tel.: (00) 90000-0001</p>
+            <p id="header_tel2" class="mb-0 fw-bold small">Tel.: (00) 90000-0002</p>
+        </div>
+    </div>
+
+    {# --- LINHA DA OS E DATAS --- #}
+    <div class="d-flex justify-content-between align-items-end mb-4 px-2 flex-nowrap" style="width: 100%;">
+        <div class="d-flex align-items-baseline">
+            <span class="h2 fw-bold mb-0 me-2" style="margin-bottom: 0 !important;">OS.</span>
+            <span class="h1 fw-bold text-danger mb-0" style="line-height: 1; margin-bottom: 0 !important;">{{ os.id
+                }}</span>
+        </div>
+
+        <div class="text-end pb-1 d-flex">
+            <span class="h5 fw-bold mb-0 me-5">Entrada: {{ os.data_emissao.strftime('%d/%m/%Y') }}</span>
+            <span class="h5 fw-bold mb-0">Saída: {{ os.data_saida_veiculo.strftime('%d/%m/%Y') if os.data_saida_veiculo
+                else '__ / __ / ____' }}</span>
+        </div>
+    </div>
+
+    {# SEÇÃO: DADOS CLIENTE E VEÍCULO #}
+    <div class="row mb-4 g-0 border rounded overflow-hidden section-header text-start">
+        <div class="col-6 p-3 bg-light border-end">
+            <h6 class="text-primary fw-bold border-bottom pb-1 mb-2 text-uppercase small">Dados do Cliente</h6>
+            <p class="mb-1"><strong>Nome:</strong> {{ os.cliente.nome if os.cliente else 'N/D' }}</p>
+            {% if os.cliente %}
+            <p class="mb-1"><strong>{{ 'CPF' if os.cliente.tipo_pessoa == 'Fisica' else 'CNPJ' }}:</strong> {{
+                os.cliente.rg_cnpj | formata_doc }}</p>
+            <p class="mb-1"><strong>WhatsApp:</strong> {{ os.cliente.celular | formata_tel }}</p>
+            <p class="mb-0"><strong>Endereço:</strong> {{ os.cliente.endereco }}, {{ os.cliente.bairro }} - {{
+                os.cliente.cidade }}/{{ os.cliente.estado }}</p>
+            {% endif %}
+        </div>
+        <div class="col-6 p-3">
+            <h6 class="text-primary fw-bold border-bottom pb-1 mb-2 text-uppercase small">Dados do Veículo</h6>
+            <p class="mb-1"><strong>Veículo / Motor:</strong> <span class="fw-bold text-uppercase">{{ os.veiculo_motor
+                    or 'N/D' }}</span></p>
+            <div class="row">
+                <div class="col-6">
+                    <p class="mb-1"><strong>Placa:</strong> {{ os.veiculo.placa or '-' }}</p>
+                </div>
+                <div class="col-6">
+                    <p class="mb-1"><strong>KM:</strong> {{ os.km_atual or '0' }}</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# SEÇÃO: TABELAS DE ITENS #}
+    <div class="row g-3 mb-4 text-start">
+        <div class="col-6">
+            <h6 class="fw-bold text-uppercase small text-muted mb-2"><i class="bi bi-tools"></i> Mão de Obra</h6>
+            <table class="table table-sm table-bordered main-table hide-valores" id="tabela-mao-obra">
+                <thead class="table-light small text-center">
+                    <tr>
+                        <th>Descrição</th>
+                        <th style="width: 70px;">Qtd</th>
+                        <th style="width: 100px;">Valor</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in os.os_itens if item.tipo == 'servico' %}
+                    <tr>
+                        <td class="ps-2 small">{{ item.descricao }}</td>
+                        <td class="text-center small">{{ item.quantidade }}</td>
+                        <td class="text-end pe-2 small"><span class="texto-valor">{{ item.valor_total | moeda }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light">
+                    <tr>
+                        <td class="text-end fw-bold small" colspan="2">Subtotal M.O:</td>
+                        <td class="text-end pe-2 fw-bold small" style="white-space: nowrap;">{{ os.valor_total_mao_de_obra | moeda }}</td>
+                    </tr>
+                    {% if os.desconto_mao_de_obra and os.desconto_mao_de_obra > 0 %}
+                    <tr>
+                        <td class="text-end fw-bold small text-danger" colspan="2">Desconto M.O:</td>
+                        <td class="text-end pe-2 fw-bold small text-danger" style="white-space: nowrap;">- {{ os.desconto_mao_de_obra | moeda }}</td>
+                    </tr>
+                    {% endif %}
+                </tfoot>
+            </table>
+        </div>
+
+        <div class="col-6">
+            <h6 class="fw-bold text-uppercase small text-muted mb-2"><i class="bi bi-box-seam"></i> Peças / Materiais
+            </h6>
+            <table class="table table-sm table-bordered main-table hide-valores" id="tabela-pecas">
+                <thead class="table-light small text-center">
+                    <tr>
+                        <th>Descrição</th>
+                        <th style="width: 70px;">Qtd</th>
+                        <th style="width: 100px;">Valor</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in os.os_itens if item.tipo == 'peca' %}
+                    <tr>
+                        <td class="ps-2 small">{{ item.descricao }}</td>
+                        <td class="text-center small">{{ item.quantidade }}</td>
+                        <td class="text-end pe-2 small"><span class="texto-valor">{{ item.valor_total | moeda }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light">
+                    <tr>
+                        <td class="text-end fw-bold small" colspan="2">Subtotal Peças:</td>
+                        <td class="text-end pe-2 fw-bold small" style="white-space: nowrap;">{{ os.valor_total_pecas | moeda }}</td>
+                    </tr>
+                    {% if os.desconto_pecas and os.desconto_pecas > 0 %}
+                    <tr>
+                        <td class="text-end fw-bold small text-danger" colspan="2">Desconto Peças:</td>
+                        <td class="text-end pe-2 fw-bold small text-danger" style="white-space: nowrap;">- {{ os.desconto_pecas | moeda }}</td>
+                    </tr>
+                    {% endif %}
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
+    {# TOTAL GERAL #}
+    <div class="row mb-4">
+        <div class="col-12">
+            <table class="table table-bordered border-dark mb-0 w-100">
+                <tr>
+                    <td class="text-center fw-bold text-uppercase p-2 bg-light"
+                        style="width: 50%; vertical-align: middle;">Valor Total da OS (Líquido):</td>
+                    <td class="text-center fw-bold fs-6 bg-light" style="width: 50%; vertical-align: middle;">{{
+                        os.valor_geral | moeda }}</td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+    {# RODAPÉ INFORMAÇÕES #}
+    <div class="row mt-4 mb-5 border-top pt-3 text-start">
+        <div class="col-4 border-end">
+            <p class="mb-1 text-muted small text-uppercase fw-bold">Consultor / Vendedor</p>
+            <p class="mb-0 fw-bold">{{ os.vendedor_nome or os.vendedor.nome }}</p>
+        </div>
+        <div class="col-4 border-end ps-4">
+            <p class="mb-1 text-muted small text-uppercase fw-bold">Pagamento</p>
+            {% set labels = {'pix': 'Pix', 'cartao_credito': 'Cartão de Crédito', 'cartao_debito': 'Cartão de Débito',
+            'boleto': 'Boleto', 'cheque': 'Cheque', 'dinheiro': 'Dinheiro'} %}
+            <p class="mb-0"><strong>Forma:</strong> {{ labels[os.forma_pagamento] if os.forma_pagamento in labels else
+                os.forma_pagamento }}</p>
+            <small class="text-muted">{{ os.chave_pix or '' }}</small>
+        </div>
+        <div class="col-4 ps-4">
+            <p class="mb-1 text-muted small text-uppercase fw-bold">Observações Técnicas</p>
+            <p class="text-muted small mb-0">{{ os.observacoes_gerais or 'Nenhuma observação.' }}</p>
+        </div>
+    </div>
+
+    {# ASSINATURAS #}
+    <div class="row mt-5 pt-4 text-center print-footer">
+        <div class="col-6">
+            <hr class="signature-line">
+            <p class="small">Assinatura do Responsável</p>
+        </div>
+        <div class="col-6">
+            <hr class="signature-line">
+            <p class="small">Assinatura do Cliente</p>
+        </div>
+    </div>
+</div>
+
+{# BOTÕES DE AÇÃO #}
+<div class="text-center mt-4 no-print mb-5">
+    <button onclick="window.print()" class="btn btn-dark btn-lg shadow px-5"><i class="bi bi-printer"></i> IMPRIMIR
+        ORDEM DE SERVIÇO</button>
+    <a href="{{ url_for('os.listar_os') }}" class="btn btn-outline-secondary btn-lg px-4 ms-2">VOLTAR</a>
+</div>
+
+<script>
+    const url_logo_toledo = "{{ url_for('static', filename='img/logotipo_toledo.svg') }}";
+    const url_logo_norte = "{{ url_for('static', filename='img/logotipo_norte.svg') }}";
+    const url_logo_sul = "{{ url_for('static', filename='img/logotipo_sul.svg') }}";
+
+    const dadosFiliais = {
+        'toledo': {
+            logo: url_logo_toledo,
+            nome: "Retífica Exemplo de Motores LTDA",
+            sub: "Diesel - Gasolina - Etanol - GNV",
+            cnpj: "00.000.000/0001-91",
+            endereco: "Rua Exemplo, 100 - Centro - Cidade/UF",
+            tel1: "Tel.: (00) 90000-0001",
+            tel2: "Tel.: (00) 90000-0002"
+        },
+        'norte': {
+            logo: url_logo_norte,
+            nome: "Retífica Exemplo Unidade Norte LTDA",
+            sub: "Diesel - Gasolina - Etanol - GNV",
+            cnpj: "00.000.000/0002-72",
+            endereco: "Rua Exemplo Norte, 200 - Bairro Norte - Cidade/UF - CEP 00000-001",
+            tel1: "Tel.: (00) 90000-0001",
+            tel2: "Tel.: (00) 90000-0002"
+        },
+        'sul': {
+            logo: url_logo_sul,
+            nome: "Retífica Exemplo Unidade Sul LTDA",
+            sub: "Diesel - Gasolina - Etanol - GNV",
+            cnpj: "00.000.000/0003-53",
+            endereco: "Rua Exemplo Sul, 300 - Bairro Sul - Cidade/UF - CEP 00000-002",
+            tel1: "Tel.: (00) 90000-0001",
+            tel2: "Tel.: (00) 90000-0002"
+        }
+    };
+
+    function alterarCabecalhoFilial(filial) {
+        const dados = dadosFiliais[filial] || dadosFiliais['toledo'];
+        document.getElementById('header_logo').src = dados.logo;
+        document.getElementById('header_nome').innerText = dados.nome;
+        document.getElementById('header_sub').innerText = dados.sub;
+        document.getElementById('header_cnpj').innerText = dados.cnpj;
+        document.getElementById('header_endereco').innerText = dados.endereco;
+        document.getElementById('header_tel1').innerText = dados.tel1;
+        document.getElementById('header_tel2').innerText = dados.tel2;
+    }
+
+    function toggleValores() {
+        const isChecked = document.getElementById('toggleValores').checked;
+        document.getElementById('tabela-mao-obra').classList.toggle('hide-valores', !isChecked);
+        document.getElementById('tabela-pecas').classList.toggle('hide-valores', !isChecked);
+    }
+
+    // Inicializa com a filial salva no BD ao carregar a página e os valores
+    window.addEventListener('DOMContentLoaded', () => {
+        const filialAtual = document.getElementById('seletor_filial_impressao').value;
+        alterarCabecalhoFilial(filialAtual);
+        toggleValores(); // Configura colspan inicial com base no checkbox (default: hide)
+    });
+</script>
+
+<style>
+    .hide-valores .texto-valor {
+        display: none !important;
+    }
+
+    .x-small {
+        font-size: 0.65rem;
+    }
+
+    .signature-line {
+        width: 80%;
+        margin: auto;
+        border-top: 1px solid #000 !important;
+        opacity: 1;
+    }
+
+    .main-table th,
+    .main-table td {
+        border: 1px solid #000 !important;
+        padding: 4px 8px;
+    }
+
+    .rounded-4 {
+        border-radius: 1rem !important;
+    }
+
+    @media print {
+        @page {
+            size: A4;
+            margin-left: -1cm !important;
+        }
+
+        body {
+            background-color: white !important;
+            font-size: 11px !important;
+            color: #000 !important;
+        }
+
+        .no-print,
+        .sidebar,
+        .navbar,
+        .btn {
+            display: none !important;
+        }
+
+        .container {
+            border: none !important;
+            box-shadow: none !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+
+        .section-header .col-6,
+        .row .col-6 {
+            width: 50% !important;
+            float: left !important;
+        }
+
+        .bg-light {
+            background-color: #f8f9fa !important;
+            -webkit-print-color-adjust: exact;
+        }
+
+        img {
+            max-height: 75px !important;
+        }
+
+        .border-dark {
+            border-color: #000 !important;
+        }
+
+        .d-flex {
+            display: flex !important;
+        }
+
+        .justify-content-between {
+            justify-content: space-between !important;
+        }
+
+        .flex-nowrap {
+            flex-wrap: nowrap !important;
+        }
+
+        .align-items-end {
+            align-items: flex-end !important;
+        }
+    }
+</style>
+{% endblock %}

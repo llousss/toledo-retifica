@@ -1,0 +1,955 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold"><i class="bi bi-person-badge"></i> Folha de Pagamento / Quinzenas</h2>
+        <div>
+            {% if active_funcionario_id and mes_sel and ano_sel %}
+            <a href="{{ url_for('financeiro.visualizar_folha_mes', funcionario_id=active_funcionario_id, mes=mes_sel, ano=ano_sel) }}"
+               class="btn btn-outline-dark shadow-sm me-2 fw-bold" title="Recibo único com a 1ª e a 2ª quinzena do mês">
+                <i class="bi bi-printer"></i> Imprimir Mês (2 Quinzenas)
+            </a>
+            {% endif %}
+            {% if active_funcionario_id %}
+            <button class="btn btn-warning shadow me-2 fw-bold text-dark" data-bs-toggle="modal" data-bs-target="#modalEmprestimos">
+                <i class="bi bi-cash-coin"></i> Empréstimos
+            </button>
+            {% endif %}
+            <button class="btn btn-primary shadow" data-bs-toggle="modal" data-bs-target="#modalNovoPagamento">
+                <i class="bi bi-plus-circle"></i> Lançar Pagamento
+            </button>
+        </div>
+    </div>
+
+    {# --- NAVEGAÇÃO POR ABAS (UM PARA CADA FUNCIONÁRIO) --- #}
+    <ul class="nav nav-tabs mb-0 border-bottom-0">
+        {% for f in funcionarios %}
+        <li class="nav-item">
+            <a class="nav-link {% if active_funcionario_id == f.id %}active fw-bold text-primary border-bottom-0 bg-white{% else %}text-muted{% endif %}" 
+               href="{{ url_for('financeiro.listar_folha', funcionario_id=f.id, mes=mes_sel, ano=ano_sel, quinzena=quinzena_sel) }}">
+                <i class="bi bi-person"></i> {{ f.nome.split(' ')[:2]|join(' ') }}
+                {% if not f.ativo %}<span class="badge bg-secondary ms-1" title="Funcionário inativo com lançamento no período">inativo</span>{% endif %}
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+
+    {# SEÇÃO DE FILTROS #}
+    <div class="card shadow-sm border-0 mb-4" style="border-top-left-radius: 0;">
+        <div class="card-body bg-light">
+            <form method="GET" class="row g-3 align-items-end">
+                <input type="hidden" name="funcionario_id" value="{{ active_funcionario_id }}">
+                
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-muted">MÊS DE REFERÊNCIA</label>
+                    <select name="mes" class="form-select border-primary">
+                        <option value="0" {% if mes_sel == 0 %}selected{% endif %}>Todos os Meses</option>
+                        {% set meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'] %}
+                        {% for i in range(1, 13) %}
+                        <option value="{{ i }}" {% if mes_sel == i %}selected{% endif %}>{{ meses[i-1] }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-muted">ANO</label>
+                    <input type="number" name="ano" class="form-control border-primary" value="{{ ano_sel if ano_sel and ano_sel != 0 else '' }}" placeholder="Todos os Anos" min="2000" max="2100" step="1">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-muted">QUINZENA</label>
+                    <select name="quinzena" class="form-select border-primary">
+                        <option value="0" {% if not quinzena_sel or quinzena_sel == '0' %}selected{% endif %}>Ambas as Quinzenas</option>
+                        <option value="1ª Quinzena" {% if quinzena_sel == '1ª Quinzena' %}selected{% endif %}>1ª Quinzena</option>
+                        <option value="2ª Quinzena" {% if quinzena_sel == '2ª Quinzena' %}selected{% endif %}>2ª Quinzena</option>
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary w-100 fw-bold">
+                        <i class="bi bi-search"></i> Filtrar Data
+                    </button>
+                    <a href="{{ url_for('financeiro.listar_folha', funcionario_id=active_funcionario_id) }}" class="btn btn-outline-secondary w-100">Limpar</a>
+                </div>
+                <div class="col-12 mt-2">
+                    <div class="form-text mt-0" style="font-size: 0.7rem;"><i class="bi bi-info-circle"></i> 2ª quinzena paga até o dia 15 conta no mês anterior.</div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {# TABELA DE LANÇAMENTOS #}
+    <div class="card shadow border-0">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle text-center mb-0">
+                    <thead class="table-dark text-uppercase small">
+                        <tr>
+                            <th>Data</th>
+                            <th class="text-start">Tipo / Referência</th>
+                            <th>Salário</th>
+                            <th>Comissão</th>
+                            <th>Extra</th>
+                            <th>Vale</th>
+                            <th>Falta</th>
+                            <th>Total</th>
+                            <th>PIX</th>
+                            <th>OK</th>
+                            <th class="no-print">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if pagamentos %}
+                            {% for p in pagamentos %}
+                            <tr>
+                                <td class="small text-muted">{{ p.data_pagamento.strftime('%d/%m/%Y') }}</td>
+                                <td class="text-start ps-3">
+                                    <strong>{{ p.funcionario.nome }}</strong><br>
+                                    <span class="badge bg-light text-dark border small">{{ p.tipo }}</span>
+                                    {% set comp = competencia(p.data_pagamento, p.tipo) %}
+                                    {% if comp and comp != (p.data_pagamento.year, p.data_pagamento.month) %}
+                                    <span class="badge bg-info-subtle text-info-emphasis border small" title="Paga no mês seguinte ao de referência">Ref. {{ '%02d/%d' % (comp[1], comp[0]) }}</span>
+                                    {% endif %}
+                                </td>
+                                <td class="fw-bold">{{ p.salario_quinzena | moeda }}</td>
+                                
+                                <td>
+                                    <div class="d-flex flex-column align-items-center">
+                                        <span class="{% if p.comissao > 0 %}text-success fw-bold{% else %}text-muted{% endif %}">{{ p.comissao | moeda }}</span>
+                                        {% if p.comissoes_detalhadas %}
+                                        <button class="btn btn-sm p-0 text-primary small" type="button" data-bs-toggle="collapse" data-bs-target="#detalheCom{{ p.id }}">
+                                            <i class="bi bi-eye"></i> Detalhes
+                                        </button>
+                                        <div class="collapse mt-2" id="detalheCom{{ p.id }}">
+                                            <div class="card card-body p-2 bg-light border-0 shadow-sm text-start" style="min-width: 180px; font-size: 0.75rem;">
+                                                {% for det in p.comissoes_detalhadas %}
+                                                    <div class="border-bottom mb-1 pb-1">
+                                                        <strong>OS #{{ det.os_id }}</strong>: {{ det.valor_comissao | moeda }}<br>
+                                                        <span class="text-muted small">{{ det.os.cliente.nome }} ({{ det.porcentagem }}%)</span>
+                                                    </div>
+                                                {% endfor %}
+                                            </div>
+                                        </div>
+                                        {% endif %}
+                                    </div>
+                                </td>
+
+                                <td title="{{ p.extra_obs or 'Sem observações' }}">
+                                    <span class="{% if p.extra > 0 %}text-success fw-bold{% else %}text-muted{% endif %}">{{ p.extra | moeda }}</span>
+                                </td>
+                                <td title="{{ p.vale_obs or 'Sem observações' }}">
+                                    <span class="{% if p.vale > 0 %}text-danger fw-bold{% else %}text-muted{% endif %}">{{ p.vale | moeda }}</span>
+                                    {% if p.emprestimo_desconto > 0 %}
+                                    <br><small class="text-danger fw-bold lh-1">-{{ p.emprestimo_desconto | moeda }} <br><span class="text-muted" style="font-size: 0.65rem;">(Emp)</span></small>
+                                    {% endif %}
+                                </td>
+                                <td title="{{ p.falta_obs or 'Sem observações' }}">
+                                    <span class="{% if p.falta > 0 %}text-danger fw-bold{% else %}text-muted{% endif %}">{{ p.falta | moeda }}</span>
+                                </td>
+                                <td class="fw-bold fs-6">{{ p.valor_total | moeda }}</td>
+                                <td><small class="text-muted">{{ p.funcionario.pix or '-' }}</small></td>
+                                <td>
+                                    {% if p.status == 'Pago' %}
+                                        <i class="bi bi-check-circle-fill text-success fs-5"></i>
+                                    {% else %}
+                                        <i class="bi bi-clock-history text-warning fs-5"></i>
+                                    {% endif %}
+                                </td>
+                                <td class="no-print">
+                                    <div class="btn-group">
+                                        <a href="{{ url_for('financeiro.visualizar_folha', id=p.id) }}" class="btn btn-sm btn-outline-secondary" title="Visualizar/Imprimir">
+                                            <i class="bi bi-printer"></i>
+                                        </a>
+                                        {% if p.status == 'Pendente' %}
+                                        {# CORREÇÃO: Passando os parâmetros de mês e ano #}
+                                        <form action="{{ url_for('financeiro.pagar_folha', id=p.id) }}" method="POST" class="d-inline">
+                                            <input type="hidden" name="mes" value="{{ mes_sel }}">
+                                            <input type="hidden" name="ano" value="{{ ano_sel }}">
+                                            <button type="submit" class="btn btn-sm btn-success" title="Confirmar Pagamento">
+                                                <i class="bi bi-cash"></i>
+                                            </button>
+                                        </form>
+                                        {% endif %}
+                                        <button class="btn btn-sm btn-outline-primary" title="Editar" data-bs-toggle="modal" data-bs-target="#modalEditar{{ p.id }}">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                        {# CORREÇÃO: Passando os parâmetros de mês e ano #}
+                                        <form action="{{ url_for('financeiro.excluir_folha', id=p.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Excluir este lançamento?')">
+                                            <input type="hidden" name="mes" value="{{ mes_sel }}">
+                                            <input type="hidden" name="ano" value="{{ ano_sel }}">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr><td colspan="11" class="py-5 text-muted">Nenhum lançamento encontrado para este funcionário no período selecionado.</td></tr>
+                        {% endif %}
+                    </tbody>
+                    <tfoot class="table-light">
+                        {% if pagamentos %}
+                        {# LINHA DE RESUMO: soma de cada coluna do período filtrado #}
+                        <tr class="resumo-folha border-top border-2 border-dark">
+                            <td></td>
+                            <td class="text-start ps-3">
+                                <strong class="text-uppercase">Resumo do Período</strong>
+                                <span class="text-muted small">({{ resumo.quantidade }} lançamento{{ 's' if resumo.quantidade != 1 }})</span><br>
+                                <small class="d-block text-success fw-bold text-nowrap">Ganhos: {{ resumo.ganhos | moeda }}</small>
+                                <small class="d-block text-danger fw-bold text-nowrap">Descontos: {{ resumo.descontos | moeda }}</small>
+                            </td>
+                            <td class="fw-bold">{{ resumo.salario_quinzena | moeda }}</td>
+                            <td class="{% if resumo.comissao > 0 %}text-success fw-bold{% else %}text-muted{% endif %}">{{ resumo.comissao | moeda }}</td>
+                            <td class="{% if resumo.extra > 0 %}text-success fw-bold{% else %}text-muted{% endif %}">{{ resumo.extra | moeda }}</td>
+                            <td>
+                                <span class="{% if resumo.vale > 0 %}text-danger fw-bold{% else %}text-muted{% endif %}">{{ resumo.vale | moeda }}</span>
+                                {% if resumo.emprestimo_desconto > 0 %}
+                                <br><small class="text-danger fw-bold lh-1">-{{ resumo.emprestimo_desconto | moeda }} <br><span class="text-muted" style="font-size: 0.65rem;">(Emp)</span></small>
+                                {% endif %}
+                            </td>
+                            <td class="{% if resumo.falta > 0 %}text-danger fw-bold{% else %}text-muted{% endif %}">{{ resumo.falta | moeda }}</td>
+                            <td class="fw-bold">{{ resumo.liquido | moeda }}</td>
+                            <td colspan="3"></td>
+                        </tr>
+                        {% endif %}
+                        <tr class="fw-bold fs-5">
+                            <td colspan="7" class="text-end text-uppercase">Subtotal do Funcionário:</td>
+                            <td class="text-success">{{ total_gasto | moeda }}</td>
+                            <td colspan="3"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# MODAL NOVO PAGAMENTO #}
+<div class="modal fade" id="modalNovoPagamento" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content shadow-lg border-0">
+            <form action="{{ url_for('financeiro.novo_pagamento') }}" method="POST" id="formNovoPagamento">
+                
+                {# --- INÍCIO DA CORREÇÃO: CAMPOS OCULTOS PARA FILTROS --- #}
+                <input type="hidden" name="filtro_mes" value="{{ mes_sel }}">
+                <input type="hidden" name="filtro_ano" value="{{ ano_sel }}">
+                {# --- FIM DA CORREÇÃO --- #}
+
+                <div class="modal-header bg-primary text-white border-0">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-calculator"></i> Novo Lançamento de Folha</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4 text-dark bg-white text-start">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">FUNCIONÁRIO</label>
+                            <select name="funcionario_id" class="form-select" required>
+                                <option value="" data-salario="0">Selecione...</option>
+                                {% for f in funcionarios_ativos %}
+                                <option value="{{ f.id }}" data-salario="{{ f.salario_base or 0 }}">{{ f.nome }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold small">DATA</label>
+                            <input type="date" name="data" class="form-control" required value="{{ hoje.strftime('%Y-%m-%d') }}">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold small">TIPO</label>
+                            <select name="tipo" class="form-select">
+                                <option value="1ª Quinzena">1ª Quinzena</option>
+                                <option value="2ª Quinzena">2ª Quinzena</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-4 mt-3">
+                            <label class="form-label text-primary fw-bold small text-uppercase">Salário Quinzena (R$)</label>
+                            <input type="text" name="salario_quinzena" class="form-control money border-primary fw-bold" value="R$ 0,00">
+                        </div>
+
+                        <hr class="my-4">
+
+                        <div class="col-12 bg-light p-3 rounded border">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h6 class="fw-bold text-muted mb-0"><i class="bi bi-link-45deg"></i> Vincular OS para Comissão Automática</h6>
+                                <button type="button" class="btn btn-sm btn-outline-primary btn-auto-os"><i class="bi bi-magic"></i> Puxar OS do Vendedor</button>
+                            </div>
+                            <div class="row g-2 align-items-end">
+                                <div class="col-md-8 position-relative">
+                                    <label class="form-label small fw-bold">PESQUISAR OS (ID, CLIENTE OU VENDEDOR)</label>
+                                    <input type="text" class="form-control busca-os-input" placeholder="Digite para buscar...">
+                                    <div class="list-group position-absolute w-100 shadow-lg d-none lista-resultados-os" style="z-index: 1000; max-height: 200px; overflow-y: auto;"></div>
+                                </div>
+                                <div class="col-md-2">
+                                    <input type="number" class="form-control porcentagem-input" placeholder="10%">
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="button" class="btn btn-success w-100 fw-bold btn-add-os-lista">Adicionar</button>
+                                </div>
+                                <input type="hidden" class="os-valor-base-temp" value="0">
+                                <input type="hidden" class="os-id-temp" value="">
+                                <input type="hidden" class="os-cliente-temp" value="">
+                            </div>
+
+                            <div class="mt-3">
+                                <table class="table table-sm table-bordered bg-white mb-0">
+                                    <thead class="table-secondary small">
+                                        <tr>
+                                            <th>OS #</th><th>Cliente</th><th>Valor Base</th><th>%</th><th>Comissão</th><th class="text-center">X</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="corpo-lista-comissoes">
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label text-success fw-bold small text-uppercase">Comissão Final</label>
+                            <input type="text" name="comissao" class="form-control money field-val valor-comissao-total" data-obs="obs_com" value="R$ 0,00" readonly>
+                        </div>
+                        <div class="col-md-9">
+                            <label class="form-label text-muted fw-bold small text-uppercase">Observação da Comissão</label>
+                            <input type="text" name="comissao_obs" id="obs_com" class="form-control" placeholder="Descreva...">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label text-success fw-bold small text-uppercase">Extra</label>
+                            <input type="text" name="extra" class="form-control money field-val" data-obs="obs_ext" value="R$ 0,00">
+                        </div>
+                        <div class="col-md-9">
+                            <label class="form-label text-muted fw-bold small text-uppercase">Observação do Extra</label>
+                            <input type="text" name="extra_obs" id="obs_ext" class="form-control" placeholder="Motivo...">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label text-danger fw-bold small text-uppercase">Vale</label>
+                            <input type="text" name="vale" class="form-control money field-val text-danger" data-obs="obs_vale" value="R$ 0,00">
+                        </div>
+                        <div class="col-md-9">
+                            <label class="form-label text-muted fw-bold small text-uppercase">Observação do Vale</label>
+                            <input type="text" name="vale_obs" id="obs_vale" class="form-control" placeholder="Descreva...">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label text-danger fw-bold small text-uppercase">Falta</label>
+                            <input type="text" name="falta" class="form-control money field-val text-danger" data-obs="obs_fal" value="R$ 0,00">
+                        </div>
+                        <div class="col-md-9">
+                            <label class="form-label text-danger fw-bold small text-uppercase">Observação da Falta</label>
+                            <input type="text" name="falta_obs" id="obs_fal" class="form-control" placeholder="Motivo...">
+                        </div>
+                        
+                        {% if emprestimos_ativos %}
+                        <div class="col-12 mt-3 mb-2">
+                            <div class="alert alert-warning border-warning shadow-sm p-3 mb-0">
+                                <h6 class="fw-bold mb-2"><i class="bi bi-info-circle-fill me-2"></i> Empréstimos Ativos do Funcionário:</h6>
+                                {% for emp in emprestimos_ativos %}
+                                <div class="d-flex justify-content-between align-items-center mb-1 pb-1 border-bottom border-warning-subtle">
+                                    <div>
+                                        <strong>{{ emp.descricao }}</strong> (R$ {{ emp.valor_parcela | moeda }} / parcela)
+                                    </div>
+                                    <div class="form-check form-switch ms-3">
+                                        <input class="form-check-input" type="checkbox" name="emprestimos_selecionados[]" value="{{ emp.id }}" id="novo_emp_{{emp.id}}" style="transform: scale(1.3); cursor: pointer;">
+                                        <label class="form-check-label ms-2 fw-bold" for="novo_emp_{{emp.id}}" style="cursor: pointer;">Descontar</label>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="modal-footer border-0 p-4 pt-0 bg-white">
+                    <button type="submit" class="btn btn-primary w-100 fw-bold shadow">SALVAR LANÇAMENTO</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{# MODAIS DE EDIÇÃO #}
+{% for p in pagamentos %}
+<div class="modal fade" id="modalEditar{{ p.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg text-dark">
+        <div class="modal-content shadow-lg border-0 bg-white">
+            <form action="{{ url_for('financeiro.editar_folha', id=p.id) }}" method="POST">
+                
+                {# --- INÍCIO DA CORREÇÃO: CAMPOS OCULTOS PARA FILTROS --- #}
+                <input type="hidden" name="filtro_mes" value="{{ mes_sel }}">
+                <input type="hidden" name="filtro_ano" value="{{ ano_sel }}">
+                {# --- FIM DA CORREÇÃO --- #}
+
+                <div class="modal-header bg-warning text-dark border-0">
+                    <h5 class="modal-title fw-bold">Alterar Lançamento: {{ p.funcionario.nome }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4 text-dark bg-white text-start">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">FUNCIONÁRIO</label>
+                            <select name="funcionario_id" class="form-select" required>
+                                {% for f in funcionarios %}
+                                <option value="{{ f.id }}" data-salario="{{ f.salario_base or 0 }}" {% if f.id == p.funcionario_id %}selected{% endif %}>{{ f.nome }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold small">DATA</label>
+                            <input type="date" name="data" class="form-control" required value="{{ p.data_pagamento.strftime('%Y-%m-%d') }}">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold small">TIPO</label>
+                            <select name="tipo" class="form-select">
+                                <option value="1ª Quinzena" {% if p.tipo == '1ª Quinzena' %}selected{% endif %}>1ª Quinzena</option>
+                                <option value="2ª Quinzena" {% if p.tipo == '2ª Quinzena' %}selected{% endif %}>2ª Quinzena</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-4 mt-3">
+                            <label class="form-label text-primary fw-bold small text-uppercase">Salário Quinzena (R$)</label>
+                            <input type="text" name="salario_quinzena" class="form-control money border-primary fw-bold" value="{{ p.salario_quinzena | moeda }}">
+                        </div>
+
+                        <hr class="my-4">
+
+                        <div class="col-12 bg-light p-3 rounded border shadow-sm">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h6 class="fw-bold text-muted mb-0"><i class="bi bi-link-45deg"></i> Editar Comissões Vinculadas</h6>
+                                <button type="button" class="btn btn-sm btn-outline-primary btn-auto-os"><i class="bi bi-magic"></i> Puxar OS do Vendedor</button>
+                            </div>
+                            <div class="row g-2 mb-3 align-items-end">
+                                <div class="col-md-8 position-relative">
+                                    <label class="form-label small fw-bold">ADICIONAR NOVA OS</label>
+                                    <input type="text" class="form-control busca-os-input" placeholder="Digite para buscar...">
+                                    <div class="list-group position-absolute w-100 shadow-lg d-none lista-resultados-os" style="z-index: 1000;"></div>
+                                </div>
+                                <div class="col-md-2"><input type="number" class="form-control porcentagem-input" placeholder="%"></div>
+                                <div class="col-md-2"><button type="button" class="btn btn-success w-100 btn-add-os-lista"><i class="bi bi-plus"></i></button></div>
+                                <input type="hidden" class="os-valor-base-temp" value="0">
+                                <input type="hidden" class="os-id-temp" value="">
+                                <input type="hidden" class="os-cliente-temp" value="">
+                            </div>
+
+                            <table class="table table-sm table-bordered bg-white mb-0">
+                                <thead class="table-secondary small text-uppercase">
+                                    <tr><th>OS #</th><th>Cliente</th><th>Valor Base</th><th>%</th><th>Comissão</th><th class="text-center">X</th></tr>
+                                </thead>
+                                <tbody class="corpo-lista-comissoes">
+                                    {% for det in p.comissoes_detalhadas %}
+                                    <tr>
+                                        <td>{{ det.os_id }}</td><td>{{ det.os.cliente.nome }}</td>
+                                        <td>{{ det.valor_base | moeda }}</td>
+                                        <td><input type="number" step="0.01" class="form-control form-control-sm porc-tabela-item" style="width: 70px;" value="{{ det.porcentagem }}"></td>
+                                        <td class="v-calc-item" data-valor="{{ det.valor_comissao }}">{{ det.valor_comissao | moeda }}</td>
+                                        <td class="text-center"><button type="button" class="btn btn-sm btn-danger btn-remover-item-os"><i class="bi bi-x"></i></button></td>
+                                        <input type="hidden" name="os_ids[]" value="{{ det.os_id }}">
+                                        <input type="hidden" name="porcentagens[]" value="{{ det.porcentagem }}">
+                                        <input type="hidden" name="valores_base[]" value="{{ det.valor_base }}">
+                                        <input type="hidden" name="valores_calculados[]" value="{{ det.valor_comissao }}">
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="col-md-3 mt-3">
+                            <label class="form-label text-success fw-bold small">Comissão Total</label>
+                            <input type="text" name="comissao" class="form-control money field-val valor-comissao-total" data-obs="edit_com_{{p.id}}" value="{{ p.comissao | moeda }}" readonly>
+                        </div>
+                        <div class="col-md-9 mt-3">
+                            <label class="form-label fw-bold small">Observação Comissão</label>
+                            <input type="text" name="comissao_obs" id="edit_com_{{p.id}}" class="form-control" value="{{ p.comissao_obs or '' }}">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label text-success fw-bold small">Extra</label>
+                            <input type="text" name="extra" class="form-control money field-val" data-obs="edit_ext_{{p.id}}" value="{{ p.extra | moeda }}">
+                        </div>
+                        <div class="col-md-9">
+                            <label class="form-label text-muted fw-bold small text-uppercase">Observação Extra</label>
+                            <input type="text" name="extra_obs" id="edit_ext_{{p.id}}" class="form-control" value="{{ p.extra_obs or '' }}">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label text-danger fw-bold small">Vale</label>
+                            <input type="text" name="vale" class="form-control money field-val text-danger" data-obs="edit_vale_{{p.id}}" value="{{ p.vale | moeda }}">
+                        </div>
+                        <div class="col-md-9">
+                            <label class="form-label text-muted fw-bold small text-uppercase">Observação Vale</label>
+                            <input type="text" name="vale_obs" id="edit_vale_{{p.id}}" class="form-control" value="{{ p.vale_obs or '' }}">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label text-danger fw-bold small">Falta</label>
+                            <input type="text" name="falta" class="form-control money field-val text-danger" data-obs="edit_fal_{{p.id}}" value="{{ p.falta | moeda }}">
+                        </div>
+                        <div class="col-md-9">
+                            <label class="form-label text-muted fw-bold small text-uppercase">Observação Falta</label>
+                            <input type="text" name="falta_obs" id="edit_fal_{{p.id}}" class="form-control" value="{{ p.falta_obs or '' }}">
+                        </div>
+                        
+                        {% set descontados_ids = [] %}
+                        {% set todos_emprestimos = [] %}
+                        {% for fe in p.emprestimos_detalhados %}
+                            {% set _ = descontados_ids.append(fe.emprestimo_id) %}
+                            {% set _ = todos_emprestimos.append(fe.emprestimo) %}
+                        {% endfor %}
+                        
+                        {% for emp in emprestimos_ativos %}
+                            {% if emp.id not in descontados_ids %}
+                                {% set _ = todos_emprestimos.append(emp) %}
+                            {% endif %}
+                        {% endfor %}
+
+                        {% if todos_emprestimos %}
+                        <div class="col-12 mt-3 mb-2">
+                            <div class="alert alert-warning border-warning shadow-sm p-3 mb-0">
+                                <h6 class="fw-bold mb-2"><i class="bi bi-info-circle-fill me-2"></i> Empréstimos Vinculados e Ativos:</h6>
+                                {% for emp in todos_emprestimos %}
+                                <div class="d-flex justify-content-between align-items-center mb-1 pb-1 border-bottom border-warning-subtle">
+                                    <div>
+                                        <strong>{{ emp.descricao }}</strong> (R$ {{ emp.valor_parcela | moeda }} / parcela)
+                                    </div>
+                                    <div class="form-check form-switch ms-3">
+                                        <input class="form-check-input" type="checkbox" name="emprestimos_selecionados[]" value="{{ emp.id }}" id="edit_emp_{{p.id}}_{{emp.id}}" style="transform: scale(1.3); cursor: pointer;" {% if emp.id in descontados_ids %}checked{% endif %}>
+                                        <label class="form-check-label ms-2 fw-bold" for="edit_emp_{{p.id}}_{{emp.id}}" style="cursor: pointer;">Descontar</label>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="modal-footer border-0 p-4 pt-0 bg-white">
+                    <button type="submit" class="btn btn-warning w-100 fw-bold shadow">ATUALIZAR FOLHA</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+{% if active_funcionario_id %}
+<!-- Modal Gerenciar Empréstimos -->
+<div class="modal fade" id="modalEmprestimos" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 12px;">
+            <div class="modal-header bg-warning text-dark border-0 rounded-top" style="border-radius: 12px 12px 0 0;">
+                <h5 class="modal-title fw-bold"><i class="bi bi-cash-coin me-2"></i> Empréstimos do Funcionário</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4 bg-light">
+                <h6 class="fw-bold mb-3">Empréstimos Ativos</h6>
+                {% if emprestimos_ativos %}
+                    <ul class="list-group mb-4 shadow-sm">
+                    {% for emp in emprestimos_ativos %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong>{{ emp.descricao }}</strong> <span class="badge bg-primary ms-2">{{ emp.parcelas_pagas }}/{{ emp.parcelas }} Pagas</span><br>
+                                <small class="text-muted">Iniciado em: {{ emp.data.strftime('%d/%m/%Y') }}</small>
+                            </div>
+                            <div class="text-end">
+                                <strong class="text-danger d-block">Total: {{ emp.valor_total | moeda }}</strong>
+                                <small class="text-muted">Parcela: {{ emp.valor_parcela | moeda }}</small>
+                                <div class="mt-2">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modalEditarEmprestimo_{{ emp.id }}">
+                                        <i class="bi bi-pencil-fill"></i> Editar
+                                    </button>
+                                    <form action="{{ url_for('financeiro.excluir_emprestimo', id=emp.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Tem certeza que deseja apagar este empréstimo?');">
+                                        <input type="hidden" name="filtro_mes" value="{{ mes_sel }}">
+                                        <input type="hidden" name="filtro_ano" value="{{ ano_sel }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash-fill"></i> Excluir</button>
+                                    </form>
+                                </div>
+                            </div>
+                        </li>
+                    {% endfor %}
+                    </ul>
+
+                {% else %}
+                    <div class="alert alert-info py-2">Nenhum empréstimo ativo no momento.</div>
+                {% endif %}
+
+                <hr>
+                
+                <h6 class="fw-bold mb-3 mt-4 text-success"><i class="bi bi-plus-circle"></i> Cadastrar Novo Empréstimo</h6>
+                <form action="{{ url_for('financeiro.novo_emprestimo') }}" method="POST">
+                    <input type="hidden" name="funcionario_id" value="{{ active_funcionario_id }}">
+                    <input type="hidden" name="filtro_mes" value="{{ mes_sel }}">
+                    <input type="hidden" name="filtro_ano" value="{{ ano_sel }}">
+                    
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Data de Início</label>
+                            <input type="date" name="data" class="form-control" required value="{{ hoje.strftime('%Y-%m-%d') }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-danger">Valor Total</label>
+                            <input type="text" name="valor_total" class="form-control money" required placeholder="R$ 0,00">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Qtd. Parcelas</label>
+                            <input type="number" name="parcelas" class="form-control" required min="1" placeholder="Ex: 12">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">Descrição / Motivo</label>
+                            <input type="text" name="descricao" class="form-control" required placeholder="Empréstimo de adiantamento, material, etc...">
+                        </div>
+                    </div>
+                    <div class="mt-4 text-end">
+                        <button type="submit" class="btn btn-success fw-bold shadow"><i class="bi bi-check-lg"></i> Salvar Empréstimo</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if active_funcionario_id and emprestimos_ativos %}
+<!-- Modais de Edição Gerados no Loop (Fora do Modal Principal) -->
+{% for emp in emprestimos_ativos %}
+<div class="modal fade" id="modalEditarEmprestimo_{{ emp.id }}" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-dialog-centered" style="z-index: 1060;">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-secondary text-white border-0">
+                <h6 class="modal-title fw-bold">Editar Empréstimo</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form action="{{ url_for('financeiro.editar_emprestimo', id=emp.id) }}" method="POST">
+                    <input type="hidden" name="filtro_mes" value="{{ mes_sel }}">
+                    <input type="hidden" name="filtro_ano" value="{{ ano_sel }}">
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Data de Início</label>
+                            <input type="date" name="data" class="form-control" required value="{{ emp.data.strftime('%Y-%m-%d') }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-danger">Valor Total</label>
+                            <input type="text" name="valor_total" class="form-control money" required value="{{ emp.valor_total | moeda }}">
+                        </div>
+                        <div class="col-md-12 mt-2">
+                            <label class="form-label small fw-bold">Qtd. Parcelas</label>
+                            <input type="number" name="parcelas" class="form-control" required min="{{ emp.parcelas_pagas if emp.parcelas_pagas > 0 else 1 }}" value="{{ emp.parcelas }}">
+                            {% if emp.parcelas_pagas > 0 %}
+                            <small class="text-danger">Mínimo permitido: {{ emp.parcelas_pagas }} (já descontadas)</small>
+                            {% endif %}
+                        </div>
+                        <div class="col-12 mt-2">
+                            <label class="form-label small fw-bold">Descrição / Motivo</label>
+                            <input type="text" name="descricao" class="form-control" required value="{{ emp.descricao }}">
+                        </div>
+                    </div>
+                    <div class="mt-3 text-end">
+                        <button type="submit" class="btn btn-secondary fw-bold">Salvar Alterações</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endif %}
+
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script>
+    $(document).ready(function() {
+        // --- MÁSCARA DE MOEDA ---
+        $(document).on('input', '.money', function() {
+            let v = this.value.replace(/\D/g, "");
+            v = (v / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            this.value = v;
+        });
+
+        // --- VALIDAÇÃO DE CAMPOS ---
+        function validarCampos() {
+            $('.field-val').each(function() {
+                let valorStr = $(this).val().replace(/[R$\.\s]/g, "").replace(",", ".");
+                let valor = parseFloat(valorStr) || 0;
+                let idObs = $(this).data('obs');
+                let inputObs = $('#' + idObs);
+
+                if (valor > 0) {
+                    inputObs.prop('required', true);
+                    inputObs.addClass('border-danger');
+                    inputObs.attr('placeholder', '(OBRIGATÓRIO PREENCHER)');
+                } else {
+                    inputObs.prop('required', false);
+                    inputObs.removeClass('border-danger');
+                    inputObs.attr('placeholder', 'Não obrigatório');
+                }
+            });
+        }
+
+        $(document).on('input', '.field-val', function() { validarCampos(); });
+        $('.modal').on('shown.bs.modal', function () { validarCampos(); });
+
+        // --- PREENCHIMENTO AUTOMÁTICO DO SALÁRIO DA QUINZENA (50%) ---
+        $(document).on('change', 'select[name="funcionario_id"]', function() {
+            let option = $(this).find('option:selected');
+            let salarioBase = parseFloat(option.data('salario')) || 0;
+            let metade = salarioBase / 2;
+            let inputSalario = $(this).closest('form').find('input[name="salario_quinzena"]');
+            
+            // Só altera se não for a edição inicial (onde o valor já vem preenchido e não deve ser resetado se não houver mudança real)
+            // Se for modal novo pagamento ou alteração intencional
+            inputSalario.val(metade.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+            validarCampos();
+        });
+
+        // --- BUSCA DINÂMICA DE OS ---
+        $(document).on('input', '.busca-os-input', function() {
+            let input = $(this);
+            let termo = input.val().trim();
+            let lista = input.siblings('.lista-resultados-os');
+
+            if (termo.length < 1) { lista.addClass('d-none'); return; }
+
+            $.getJSON("{{ url_for('financeiro.buscar_os_comissao') }}", { q: termo }, function(dados) {
+                lista.empty().removeClass('d-none');
+                dados.forEach(os => {
+                    lista.append(`<a href="#" class="list-group-item list-group-item-action item-os-link" 
+                        data-os='${JSON.stringify(os)}'><strong>OS #${os.id}</strong> - ${os.cliente} <br><small>R$ ${os.valor_total.toFixed(2)}</small></a>`);
+                });
+            });
+        });
+
+        $(document).on('click', '.item-os-link', function(e) {
+            e.preventDefault();
+            let link = $(this);
+            let os = link.data('os');
+            let container = link.closest('.row');
+            
+            container.find('.busca-os-input').val(`OS #${os.id} - ${os.cliente}`);
+            container.find('.os-valor-base-temp').val(os.valor_total);
+            container.find('.os-id-temp').val(os.id);
+            container.find('.os-cliente-temp').val(os.cliente);
+            link.closest('.lista-resultados-os').addClass('d-none');
+            container.find('.porcentagem-input').focus();
+        });
+
+        $(document).on('click', '.btn-add-os-lista', function() {
+            let btn = $(this);
+            let container = btn.closest('.bg-light');
+            let id = container.find('.os-id-temp').val();
+            let cliente = container.find('.os-cliente-temp').val();
+            let valorBase = parseFloat(container.find('.os-valor-base-temp').val());
+            let porcStr = container.find('.porcentagem-input').val().replace(',', '.');
+            let porc = parseFloat(porcStr) || 0;
+
+            if (!id || porc <= 0) return alert("Selecione a OS e a %");
+
+            let valorComissao = valorBase * (porc / 100);
+            
+            container.find('.corpo-lista-comissoes').append(`
+                <tr>
+                    <td>${id}</td><td>${cliente}</td>
+                    <td>R$ ${valorBase.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
+                    <td><input type="number" step="0.01" class="form-control form-control-sm porc-tabela-item" style="width: 70px;" value="${porc}"></td>
+                    <td class="v-calc-item" data-valor="${valorComissao}">R$ ${valorComissao.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
+                    <td class="text-center"><button type="button" class="btn btn-sm btn-danger btn-remover-item-os"><i class="bi bi-x"></i></button></td>
+                    <input type="hidden" name="os_ids[]" value="${id}">
+                    <input type="hidden" name="porcentagens[]" value="${porc}">
+                    <input type="hidden" name="valores_base[]" value="${valorBase}">
+                    <input type="hidden" name="valores_calculados[]" value="${valorComissao}">
+                </tr>`);
+
+            atualizarTotalModal(btn.closest('form'));
+            container.find('.busca-os-input, .porcentagem-input').val('');
+        });
+
+        $(document).on('click', '.btn-remover-item-os', function() {
+            let form = $(this).closest('form');
+            $(this).closest('tr').remove();
+            atualizarTotalModal(form);
+        });
+
+        $(document).on('input', '.porc-tabela-item', function() {
+            let tr = $(this).closest('tr');
+            let valorBase = parseFloat(tr.find('input[name="valores_base[]"]').val()) || 0;
+            let novaPorc = parseFloat($(this).val()) || 0;
+            
+            let novoComissao = valorBase * (novaPorc / 100);
+            
+            tr.find('.v-calc-item').data('valor', novoComissao).text(novoComissao.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}));
+            tr.find('input[name="porcentagens[]"]').val(novaPorc);
+            tr.find('input[name="valores_calculados[]"]').val(novoComissao);
+            
+            atualizarTotalModal(tr.closest('form'));
+        });
+
+        function atualizarTotalModal(form) {
+            let total = 0;
+            form.find('.v-calc-item').each(function() { total += parseFloat($(this).data('valor')); });
+            form.find('.valor-comissao-total').val(total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+            validarCampos();
+        }
+
+        $(document).click(function(e) { if (!$(e.target).closest('.busca-os-input, .lista-resultados-os').length) $('.lista-resultados-os').addClass('d-none'); });
+
+        // --- PUXAR OS AUTOMATICO ---
+        $(document).on('click', '.btn-auto-os', function() {
+            let container = $(this).closest('.bg-light');
+            let funcId = $(this).closest('form').find('select[name="funcionario_id"]').val();
+            
+            if (!funcId) {
+                return Swal.fire({ 
+                    icon: 'warning', 
+                    title: 'Ops...', 
+                    text: 'Selecione um funcionário primeiro!',
+                    target: container.closest('.modal').get(0),
+                    customClass: { confirmButton: 'btn btn-primary' },
+                    buttonsStyling: false
+                });
+            }
+            
+            // Cálculo automático de datas da quinzena atual/passada
+            let hoje = new Date();
+            let defInicio, defFim;
+            if (hoje.getDate() >= 16) {
+                defInicio = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+                defFim = new Date(hoje.getFullYear(), hoje.getMonth(), 15);
+            } else {
+                defInicio = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 16);
+                defFim = new Date(hoje.getFullYear(), hoje.getMonth(), 0);
+            }
+
+            let formatDateLocal = (d) => {
+                let yr = d.getFullYear();
+                let mo = (d.getMonth() + 1).toString().padStart(2, '0');
+                let da = d.getDate().toString().padStart(2, '0');
+                return `${yr}-${mo}-${da}`;
+            };
+            
+            let htmlForm = `
+                <div class="text-start mt-3">
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-bold">Data Início</label>
+                            <input type="date" id="swal-data-inicio" class="form-control" value="${formatDateLocal(defInicio)}">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-bold">Data Fim</label>
+                            <input type="date" id="swal-data-fim" class="form-control" value="${formatDateLocal(defFim)}">
+                        </div>
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="swal-usar-padrao" checked>
+                        <label class="form-check-label fw-bold text-primary" for="swal-usar-padrao">Aplicar % em todas as OS</label>
+                    </div>
+                    <div>
+                        <label class="form-label small fw-bold">% de Comissão Padrão</label>
+                        <input type="number" step="0.01" id="swal-porc" class="form-control" value="10">
+                    </div>
+                </div>
+            `;
+            
+            Swal.fire({
+                title: 'Puxar OS Finalizadas',
+                html: htmlForm,
+                showCancelButton: true,
+                confirmButtonText: '<i class="bi bi-magic"></i> Puxar OS',
+                cancelButtonText: 'Cancelar',
+                target: container.closest('.modal').get(0),
+                customClass: { confirmButton: 'btn btn-primary me-2', cancelButton: 'btn btn-secondary' },
+                buttonsStyling: false,
+                didOpen: () => {
+                    const chk = document.getElementById('swal-usar-padrao');
+                    const inp = document.getElementById('swal-porc');
+                    chk.addEventListener('change', () => { inp.disabled = !chk.checked; });
+                },
+                preConfirm: () => {
+                    let dIni = document.getElementById('swal-data-inicio').value;
+                    let dFim = document.getElementById('swal-data-fim').value;
+                    let usar = document.getElementById('swal-usar-padrao').checked;
+                    let porc = parseFloat(document.getElementById('swal-porc').value.replace(',', '.')) || 0;
+                    
+                    if (usar && porc <= 0) { Swal.showValidationMessage('Porcentagem inválida.'); return false; }
+                    if (!dIni || !dFim) { Swal.showValidationMessage('Selecione as datas de início e fim.'); return false; }
+                    
+                    return { inicio: dIni, fim: dFim, usarPadrao: usar, porc: porc };
+                }
+            }).then((result) => {
+                if (result.isConfirmed && result.value) {
+                    let { inicio, fim, usarPadrao, porc } = result.value;
+                    
+                    Swal.fire({
+                        title: 'Buscando...',
+                        text: 'Procurando OSs finalizadas no período selecionado.',
+                        target: container.closest('.modal').get(0),
+                        allowOutsideClick: false,
+                        didOpen: () => { Swal.showLoading(); }
+                    });
+
+                    let url = "{{ url_for('financeiro.buscar_os_vendedor', funcionario_id=0) }}".replace('/0', '/' + funcId) + `?inicio=${inicio}&fim=${fim}`;
+
+                    $.getJSON(url, function(dados) {
+                        if (dados.length === 0) {
+                            return Swal.fire({ 
+                                icon: 'info', title: 'Nada encontrado', text: 'Nenhuma OS finalizada encontrada para este funcionário.',
+                                target: container.closest('.modal').get(0),
+                                customClass: { confirmButton: 'btn btn-primary' }, buttonsStyling: false 
+                            });
+                        }
+                        
+                        let corpo = container.find('.corpo-lista-comissoes');
+                        let count = 0;
+                        
+                        dados.forEach(os => {
+                            if (corpo.find(`input[name="os_ids[]"][value="${os.id}"]`).length === 0) {
+                                let comissao = usarPadrao ? os.valor_total * (porc / 100) : 0;
+                                let porcRender = usarPadrao ? porc : 0;
+                                let tr = `
+                                    <tr>
+                                        <td>${os.id}</td><td>${os.cliente}</td>
+                                        <td>${os.valor_total.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'})}</td>
+                                        <td><input type="number" step="0.01" class="form-control form-control-sm porc-tabela-item" style="width: 70px;" value="${porcRender}"></td>
+                                        <td class="v-calc-item" data-valor="${comissao}">${comissao.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'})}</td>
+                                        <td class="text-center"><button type="button" class="btn btn-sm btn-danger btn-remover-item-os"><i class="bi bi-x"></i></button></td>
+                                        <input type="hidden" name="os_ids[]" value="${os.id}">
+                                        <input type="hidden" name="porcentagens[]" value="${porcRender}">
+                                        <input type="hidden" name="valores_base[]" value="${os.valor_total}">
+                                        <input type="hidden" name="valores_calculados[]" value="${comissao}">
+                                    </tr>`;
+                                corpo.append(tr);
+                                count++;
+                            }
+                        });
+                        
+                        atualizarTotalModal(container.closest('form'));
+                        
+                        if(count > 0) {
+                            Swal.fire({ 
+                                icon: 'success', title: 'Sucesso!', text: `${count} OSs vinculadas com sucesso!`,
+                                target: container.closest('.modal').get(0),
+                                customClass: { confirmButton: 'btn btn-primary' }, buttonsStyling: false 
+                            });
+                        } else {
+                            Swal.fire({ 
+                                icon: 'info', title: 'Tudo atualizado', text: 'Todas as OSs desse funcionário já estão na lista.',
+                                target: container.closest('.modal').get(0),
+                                customClass: { confirmButton: 'btn btn-primary' }, buttonsStyling: false 
+                            });
+                        }
+                    }).fail(function() {
+                        Swal.fire({ 
+                            icon: 'error', title: 'Erro de Conexão', text: 'Ocorreu um erro ao buscar as OSs. Verifique a internet e tente novamente.',
+                            target: container.closest('.modal').get(0),
+                            customClass: { confirmButton: 'btn btn-primary' }, buttonsStyling: false 
+                        });
+                    });
+                }
+            });
+        });
+    });
+</script>
+
+<style>
+    .v-calc-item { font-weight: bold; color: #198754; }
+    .lista-resultados-os { font-size: 0.85rem; }
+</style>
+{% endblock %}

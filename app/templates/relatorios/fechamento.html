@@ -1,0 +1,325 @@
+{% extends 'base.html' %}
+
+{% block content %}
+
+
+
+<style>
+    .item-cancelado {
+        text-decoration: line-through;
+        color: #adb5bd;
+        opacity: 0.7;
+    }
+</style>
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold"><i class="bi bi-calculator"></i> Fechamento Financeiro de OS</h2>
+        <div class="text-end">
+            <span class="badge bg-success text-white p-2">Apenas OS Finalizadas</span>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-4 bg-light">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('relatorios.fechamento_financeiro') }}" class="row g-3 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Mês</label>
+                    <select name="mes" class="form-select">
+                        <option value="">Todos</option>
+                        {% for i in range(1, 13) %}
+                        <option value="{{ i }}" {% if mes_sel|string == i|string %}selected{% endif %}>
+                            {{ ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'][i-1] }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Ano</label>
+                    <select name="ano" class="form-select">
+                        <option value="">Todos</option>
+                        {% for ano in anos_disponiveis %}
+                        <option value="{{ ano }}" {% if ano_sel|string == ano|string %}selected{% endif %}>{{ ano }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Cliente</label>
+                    <input type="text" name="cliente" class="form-control" placeholder="Nome do cliente..." value="{{ cliente_sel or '' }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Nº OS</label>
+                    <input type="number" name="os_id" class="form-control" placeholder="Ex: 123" value="{{ os_id_sel or '' }}">
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary w-100 fw-bold">
+                        <i class="bi bi-search"></i> FILTRAR
+                    </button>
+                    <a href="{{ url_for('relatorios.fechamento_financeiro') }}" class="btn btn-outline-secondary w-100 fw-bold">
+                        LIMPAR
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow border-0 mb-5">
+        <div class="card-body p-0">
+            <div class="table-responsive" style="overflow: visible;">
+                <table class="table table-bordered align-middle text-center mb-0">
+                    <thead class="table-warning border-dark text-uppercase small fw-bold">
+                        <tr>
+                            <th class="bg-warning text-dark border-dark">OS</th>
+                            <th class="bg-warning text-dark border-dark text-start" style="min-width: 250px;">Cliente / Veículo e Motor</th>
+                            <th class="bg-warning text-dark border-dark">V. Bruto</th>
+                            <th class="bg-warning text-dark border-dark text-danger">V. Peças Compr.</th>
+                            <th class="bg-warning text-dark border-dark text-danger">V. Peças Estoque</th>
+                            <th class="bg-warning text-dark border-dark text-danger">V. Gasto Serviços</th>
+                            <th class="bg-warning text-dark border-dark text-danger">% Mecânico</th>
+                            <th class="bg-warning text-dark border-dark text-danger">% Vendedor</th>
+                            <th class="bg-warning text-dark border-dark text-danger">Taxa NF</th>
+                            <th class="bg-warning text-dark border-dark text-danger">Taxa Cartão</th>
+                            <th class="bg-warning text-dark border-dark">Vendedor</th>
+                            <th class="bg-warning text-dark border-dark text-primary">Lucro Estimado</th>
+                            <th class="bg-warning text-dark border-dark">Pagamento</th>
+                            <th class="bg-warning text-dark border-dark">Saída Veículo</th>
+                            <th class="bg-warning text-white border-dark bg-dark">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody class="small">
+                        {% for item in dados %}
+                        <tr>
+                            <td class="fw-bold">#{{ item.os_id }}</td>
+                            <td class="text-start">
+                                <strong>{{ item.ordem.cliente.nome }}</strong><br>
+                                <span class="text-muted small fw-bold text-uppercase">{{ item.ordem.veiculo_motor }}</span>
+                            </td>
+                            <td class="fw-bold">
+                                {{ item.valor_bruto | moeda }}
+                            </td>
+                            <td class="text-danger fw-bold">{{ item.valor_pecas_compradas | moeda }}</td>
+                            <td class="text-danger fw-bold">{{ item.valor_pecas_estoque | moeda }}</td>
+                            <td class="text-danger fw-bold">{{ item.valor_gasto_servicos | moeda }}</td>
+                            <td class="text-danger fw-bold">{{ item.comissao_mecanico | moeda }}</td>
+                            <td class="text-danger fw-bold">{{ item.comissao_vendedor | moeda }}</td>
+                            <td class="text-danger fw-bold">{{ item.taxa_nota_fiscal | moeda }}</td>
+                            <td class="text-danger fw-bold">{{ item.taxas_cartao | moeda }}</td>
+                            <td class="fw-bold">{{ item.vendedor_obs or item.ordem.vendedor_nome }}</td>
+                            
+                            {% set lucro = item.lucro_estimado %}
+                            <td class="fw-bold {% if lucro > 0 %}text-success{% else %}text-danger{% endif %}">
+                                {{ lucro | moeda }}
+                            </td>
+                            
+                            <td>
+                                <strong>{{ item.pagamento_metodo }}</strong>
+                                {% if item.obs_pagamento %}
+                                <br><small class="text-muted italic fw-bold">{{ item.obs_pagamento }}</small>
+                                {% endif %}
+                            </td>
+                            
+                            <td class="fw-bold text-primary">
+                                {% if item.ordem.data_saida_veiculo and item.ordem.data_saida_veiculo is not string %}
+                                    {{ item.ordem.data_saida_veiculo.strftime('%d/%m/%Y') }}
+                                {% elif item.ordem.data_saida_veiculo and item.ordem.data_saida_veiculo != '0000-00-00' %}
+                                    {{ item.ordem.data_saida_veiculo }}
+                                {% else %}
+                                    <span class="text-muted">---</span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                <button class="btn btn-sm btn-primary shadow-sm" 
+                                        data-bs-toggle="modal" 
+                                        data-bs-target="#modalEditarFechamento{{ item.id }}" 
+                                        title="Editar Custos">
+                                    <i class="bi bi-pencil-square"></i> Editar
+                                </button>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="15" class="py-5 text-muted">
+                                <i class="bi bi-info-circle fs-4"></i><br>
+                                Nenhuma OS finalizada encontrada para os filtros aplicados.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    {% if dados %}
+                    <tfoot>
+                        <tr class="table-dark text-white fw-bold border-dark">
+                            <td colspan="2" class="text-uppercase border-dark">Total Geral</td>
+                            <td class="border-dark">{{ totais.valor_bruto | moeda }}</td>
+                            <td class="border-dark">{{ totais.valor_pecas_compradas | moeda }}</td>
+                            <td class="border-dark">{{ totais.valor_pecas_estoque | moeda }}</td>
+                            <td class="border-dark">{{ totais.valor_gasto_servicos | moeda }}</td>
+                            <td class="border-dark">{{ totais.comissao_mecanico | moeda }}</td>
+                            <td class="border-dark">{{ totais.comissao_vendedor | moeda }}</td>
+                            <td class="border-dark">{{ totais.taxa_nota_fiscal | moeda }}</td>
+                            <td class="border-dark">{{ totais.taxas_cartao | moeda }}</td>
+                            <td class="border-dark"></td>
+                            <td class="border-dark {% if totais.lucro_estimado > 0 %}text-success{% else %}text-danger{% endif %}">{{ totais.lucro_estimado | moeda }}</td>
+                            <td class="border-dark" colspan="3"></td>
+                        </tr>
+                    </tfoot>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% for item in dados %}
+<div class="modal fade" id="modalEditarFechamento{{ item.id }}" 
+     data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered text-dark">
+        <form action="{{ url_for('relatorios.editar_fechamento', id=item.id) }}" method="POST" class="modal-content shadow-lg border-0">
+            
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {# --- INÍCIO DA CORREÇÃO DE FILTROS --- #}
+            {# Inputs ocultos para enviar o estado atual da busca junto com a edição #}
+            <input type="hidden" name="filtro_mes" value="{{ mes_sel or '' }}">
+            <input type="hidden" name="filtro_ano" value="{{ ano_sel or '' }}">
+            <input type="hidden" name="filtro_cliente" value="{{ cliente_sel or '' }}">
+            <input type="hidden" name="filtro_os_id" value="{{ os_id_sel or '' }}">
+            {# --- FIM DA CORREÇÃO DE FILTROS --- #}
+
+            <div class="modal-header bg-primary text-white border-0">
+                <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square"></i> Fechamento OS #{{ item.os_id }}</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4 bg-light">
+                <div class="alert alert-info py-2 d-flex justify-content-between align-items-center mb-4 small">
+                    <span><strong>Cliente:</strong> {{ item.ordem.cliente.nome }}</span>
+                    <span><strong>Saída:</strong> 
+                        {% if item.ordem.data_saida_veiculo and item.ordem.data_saida_veiculo is not string %}
+                            {{ item.ordem.data_saida_veiculo.strftime('%d/%m/%Y') }}
+                        {% else %}
+                            {{ item.ordem.data_saida_veiculo or 'N/D' }}
+                        {% endif %}
+                    </span>
+                    <span><strong>Bruto Ativo:</strong> {{ ((item.ordem.os_itens | selectattr('cancelado', 'equalto', false) | map(attribute='valor_total') | sum) - (item.ordem.desconto_mao_de_obra or 0) - (item.ordem.desconto_pecas or 0)) | moeda }}</span>
+                </div>
+                
+                <div class="card mb-4 border-0 shadow-sm">
+                    <div class="card-header bg-dark text-white py-2 small fw-bold text-uppercase">
+                        Itens considerados no relatório (Peças e Serviços)
+                    </div>
+                    <div class="card-body p-0">
+                        <table class="table table-sm table-hover mb-0 align-middle">
+                            <thead class="table-secondary small">
+                                <tr>
+                                    <th class="ps-3">Descrição</th>
+                                    <th class="text-center">Qtd</th>
+                                    <th class="text-end">Total</th>
+                                    <th class="text-center">Ação</th>
+                                </tr>
+                            </thead>
+                            <tbody class="small">
+                                {% for os_item in item.ordem.os_itens %}
+                                <tr class="{% if os_item.cancelado %}table-light{% endif %}">
+                                    <td class="ps-3 {% if os_item.cancelado %}item-cancelado{% endif %}">
+                                        {{ os_item.descricao }}
+                                    </td>
+                                    <td class="text-center {% if os_item.cancelado %}item-cancelado{% endif %}">
+                                        {{ os_item.quantidade }}
+                                    </td>
+                                    <td class="text-end pe-3 {% if os_item.cancelado %}item-cancelado{% endif %}">
+                                        {{ os_item.valor_total | moeda }}
+                                    </td>
+                                    <td class="text-center">
+
+                                            <button type="submit" form="formItemRelatorio{{ os_item.id }}" title="{{ 'Reincluir no relatório' if os_item.cancelado else 'Desconsiderar no relatório' }}" class="btn btn-sm {% if os_item.cancelado %}btn-success{% else %}btn-outline-danger{% endif %} py-0 px-2">
+                                                {% if os_item.cancelado %}<i class="bi bi-arrow-counterclockwise"></i>{% else %}<i class="bi bi-x-circle"></i>{% endif %}
+                                            </button>
+
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small text-danger text-uppercase">V. Peças Compradas</label>
+                        <input type="text" name="v_pecas_compradas" class="form-control money-input" value="{{ item.valor_pecas_compradas | moeda }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small text-danger text-uppercase">V. Peças Estoque</label>
+                        <input type="text" name="v_pecas_estoque" class="form-control money-input" value="{{ item.valor_pecas_estoque | moeda }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small text-danger text-uppercase">V. Gasto Serviços</label>
+                        <input type="text" name="v_gasto_servicos" class="form-control money-input" value="{{ item.valor_gasto_servicos | moeda }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small text-danger text-uppercase">Comissão Mecânico</label>
+                        <input type="text" name="v_comissao_mecanico" class="form-control money-input" value="{{ item.comissao_mecanico | moeda }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small text-danger text-uppercase">Comissão Vendedor</label>
+                        <input type="text" name="v_comissao_vendedor" class="form-control money-input" value="{{ item.comissao_vendedor | moeda }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small text-danger text-uppercase">Taxas do Cartão</label>
+                        <input type="text" name="v_taxas_cartao" class="form-control money-input" value="{{ item.taxas_cartao | moeda }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small text-danger text-uppercase">Taxa Nota Fiscal</label>
+                        <input type="text" name="v_taxa_nf" class="form-control money-input border-danger shadow-sm" value="{{ item.taxa_nota_fiscal | moeda }}">
+                    </div>
+
+                    <div class="col-12"><hr class="my-2"></div>
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-uppercase text-dark">Vendedor (Identificação)</label>
+                        <input type="text" name="vendedor_nome" class="form-control" value="{{ item.vendedor_obs or item.ordem.vendedor_nome }}">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-uppercase text-dark">Forma Pagto Final</label>
+                        <input type="text" name="pagamento" class="form-control" value="{{ item.pagamento_metodo }}">
+                    </div>
+
+                    <div class="col-md-12">
+                        <label class="form-label fw-bold small text-uppercase text-primary">Chave PIX ou Observações de Pagamento</label>
+                        <input type="text" name="obs_pagamento" class="form-control border-primary" 
+                               value="{{ item.obs_pagamento or '' }}" placeholder="Detalhes do Pix, Parcelas, etc.">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-white border-0 d-flex justify-content-between px-4 pb-4">
+                <button type="button" class="btn btn-outline-secondary px-4 fw-bold" data-bs-dismiss="modal">VOLTAR</button>
+                <button type="submit" class="btn btn-success px-5 fw-bold shadow-sm"><i class="bi bi-check-circle"></i> SALVAR FECHAMENTO</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endfor %}
+
+{% for item in dados %}
+    {% for os_item in item.ordem.os_itens %}
+    <form id="formItemRelatorio{{ os_item.id }}" action="{{ url_for('financeiro.alternar_item_cancelado', item_id=os_item.id) }}" method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="filtro_mes" value="{{ mes_sel or '' }}">
+        <input type="hidden" name="filtro_ano" value="{{ ano_sel or '' }}">
+        <input type="hidden" name="filtro_cliente" value="{{ cliente_sel or '' }}">
+        <input type="hidden" name="filtro_os_id" value="{{ os_id_sel or '' }}">
+    </form>
+    {% endfor %}
+{% endfor %}
+
+<script>
+document.addEventListener('input', function(event) {
+    if (!event.target.matches('.money-input')) return;
+    const digits = event.target.value.replace(/\D/g, '') || '0';
+    event.target.value = (Number(digits) / 100).toLocaleString('pt-BR', {
+        style: 'currency', currency: 'BRL'
+    });
+});
+</script>
+{% endblock %}

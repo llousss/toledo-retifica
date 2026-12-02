@@ -1,0 +1,199 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-1">
+                    <li class="breadcrumb-item"><a href="{{ url_for('relatorios.index') }}">Relatórios</a></li>
+                    <li class="breadcrumb-item active">Compras de Insumos</li>
+                </ol>
+            </nav>
+            <h2 class="fw-bold"><i class="bi bi-box-seam text-warning"></i> Compras de Insumos</h2>
+        </div>
+        <div class="text-end bg-white p-3 rounded shadow-sm border-start border-4 border-warning">
+            <h5 class="text-muted mb-0 small text-uppercase">Total do Ano {{ ano_sel }}</h5>
+            <h3 class="fw-bold text-warning mb-0">{{ total_ano | moeda }}</h3>
+            <small class="text-muted">Somatório de todas as parcelas do ano</small>
+        </div>
+    </div>
+
+    {# FILTROS #}
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body">
+            <form method="GET" class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Ano</label>
+                    <select name="ano" class="form-select">
+                        {% for a in anos_disponiveis %}
+                        <option value="{{ a }}" {% if ano_sel and ano_sel|int == a %}selected{% endif %}>{{ a }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Mês do Detalhamento</label>
+                    <select name="mes" class="form-select">
+                        <option value="">Ano Inteiro</option>
+                        {% for m in meses %}
+                        <option value="{{ m.numero }}" {% if mes_sel and mes_sel|int == m.numero %}selected{% endif %}>
+                            {{ m.nome }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary w-100"><i class="bi bi-funnel"></i> Filtrar</button>
+                    <a href="{{ url_for('relatorios.listar_insumos') }}"
+                        class="btn btn-outline-secondary w-100">Limpar</a>
+                </div>
+                <div class="col-md-3 text-md-end">
+                    <span class="badge bg-secondary">{{ qtd_detalhe }} lançamento(s) no detalhamento</span>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="row">
+        {# COLUNA: VALOR GASTO POR MÊS #}
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-dark text-white fw-bold">
+                    <i class="bi bi-calendar3"></i> Valor Gasto por Mês — {{ ano_sel }}
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light small text-uppercase">
+                                <tr>
+                                    <th class="ps-4">Mês</th>
+                                    <th class="text-center">Compras</th>
+                                    <th class="text-end pe-4">Valor</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for m in meses %}
+                                <tr {% if mes_sel and mes_sel|int == m.numero %}class="table-warning"{% endif %}>
+                                    <td class="ps-4 fw-bold text-dark">
+                                        <a href="{{ url_for('relatorios.listar_insumos', ano=ano_sel, mes=m.numero) }}"
+                                            class="text-decoration-none text-dark">{{ m.nome }}</a>
+                                    </td>
+                                    <td class="text-center small text-muted">{{ m.quantidade }}</td>
+                                    <td class="text-end pe-4 fw-bold {% if m.total %}text-warning{% else %}text-muted{% endif %}">
+                                        {{ m.total | moeda }}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                            <tfoot class="table-light fw-bold">
+                                <tr>
+                                    <td class="ps-4">TOTAL DO ANO</td>
+                                    <td></td>
+                                    <td class="text-end pe-4 text-warning">{{ total_ano | moeda }}</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="alert alert-info small shadow-sm border-0">
+                <i class="bi bi-info-circle-fill"></i> <strong>Informação:</strong> esta planilha é somente leitura.
+                Os valores vêm de contas marcadas como <em>compra de insumo</em> em
+                <a href="{{ url_for('financeiro.listar_contas') }}">Contas a Pagar</a> e de compras marcadas como insumo em
+                <a href="{{ url_for('financeiro.listar_cartoes') }}">Cartões de Crédito</a>. Para incluir ou retirar um
+                lançamento, marque ou desmarque a opção de insumo na própria conta ou compra.
+            </div>
+
+            <div class="alert alert-warning small shadow-sm border-0">
+                <i class="bi bi-diagram-3"></i> <strong>Compras parceladas:</strong> cada parcela é um desembolso real
+                e é somada no mês do seu próprio vencimento — diferente do Custo Operacional, aqui as parcelas
+                <strong>não</strong> são agrupadas. No cartão, cada parcela entra no mês da fatura em que é cobrada.
+                Se a fatura do cartão também for lançada em Contas a Pagar, não a marque como insumo, para não somar
+                duas vezes.
+            </div>
+        </div>
+
+        {# COLUNA: DETALHAMENTO #}
+        <div class="col-md-8">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-warning fw-bold text-dark">
+                    <i class="bi bi-list-ul"></i> Detalhamento —
+                    {% if nome_mes_sel %}{{ nome_mes_sel }}/{{ ano_sel }}{% else %}Ano de {{ ano_sel }}{% endif %}
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-dark small text-uppercase">
+                                <tr>
+                                    <th class="ps-4">Cedente / Local</th>
+                                    <th class="text-center">Origem</th>
+                                    <th class="text-center">Vencimento / Compra</th>
+                                    <th class="text-center">Tipo de Pagamento</th>
+                                    <th class="text-center">Status</th>
+                                    <th class="text-end pe-4">Valor</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in detalhes %}
+                                <tr>
+                                    <td class="ps-4 fw-bold text-dark text-uppercase">
+                                        {% if item.origem == 'cartao' %}
+                                        <a href="{{ url_for('financeiro.listar_cartoes', cartao_id=item.cartao_id, mes=item.mes, ano=item.ano) }}"
+                                            class="text-decoration-none text-dark"
+                                            title="Abrir Cartões de Crédito">{{ item.descricao }}</a>
+                                        {% else %}
+                                        <a href="{{ url_for('financeiro.listar_contas') }}"
+                                            class="text-decoration-none text-dark"
+                                            title="Abrir Contas a Pagar">{{ item.descricao }}</a>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-center">
+                                        {% if item.origem == 'cartao' %}
+                                        <span class="badge bg-primary"><i class="bi bi-credit-card"></i> Cartão: {{ item.cartao_nome }}</span>
+                                        {% else %}
+                                        <span class="badge bg-secondary"><i class="bi bi-receipt"></i> Conta a Pagar</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-center small">{{ item.data.strftime('%d/%m/%Y') }}</td>
+                                    <td class="text-center small text-muted">
+                                        {{ item.tipo_pgto or '-' }}{% if item.parcela %} ({{ item.parcela }}){% endif %}
+                                    </td>
+                                    <td class="text-center">
+                                        {% if item.origem == 'cartao' %}
+                                        <span class="badge bg-light text-dark border">Fatura {{ '%02d' % item.mes }}/{{ item.ano }}</span>
+                                        {% elif item.status == 'Pago' %}
+                                        <span class="badge bg-success">Pago</span>
+                                        {% elif item.status == 'Boleto Pendente' %}
+                                        <span class="badge bg-warning text-dark">Boleto Pendente</span>
+                                        {% else %}
+                                        <span class="badge bg-danger">Pendente</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-end pe-4 text-warning fw-bold">{{ item.valor | moeda }}</td>
+                                </tr>
+                                {% else %}
+                                <tr>
+                                    <td colspan="6" class="py-5 text-center text-muted">
+                                        <i class="bi bi-clipboard-x fs-2"></i><br>
+                                        Nenhuma compra de insumo registrada no período.
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                            {% if detalhes %}
+                            <tfoot class="table-light fw-bold">
+                                <tr>
+                                    <td class="ps-4" colspan="5">TOTAL DO PERÍODO</td>
+                                    <td class="text-end pe-4 text-warning">{{ total_detalhe | moeda }}</td>
+                                </tr>
+                            </tfoot>
+                            {% endif %}
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

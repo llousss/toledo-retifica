@@ -1,0 +1,298 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<form method="GET" action="{{ url_for('os.listar_os') }}" id="formFiltros">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold"><i class="bi bi-list-check"></i> Ordens de Serviço</h2>
+        <a href="{{ url_for('os.nova_os') }}" class="btn btn-primary shadow"><i class="bi bi-plus-lg"></i> Nova OS</a>
+    </div>
+
+    {# FILTROS SUPERIORES (INTERVALO DE DATAS E BOTÃO FILTRAR) #}
+    <div class="card shadow mb-4">
+        <div class="card-body bg-light">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Data Início</label>
+                    <input type="date" name="data_inicio" value="{{ filtros.data_inicio or '' }}" class="form-control">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Data Final</label>
+                    <input type="date" name="data_fim" value="{{ filtros.data_fim or '' }}" class="form-control">
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary w-100 fw-bold">
+                        <i class="bi bi-search"></i> Filtrar
+                    </button>
+                </div>
+                <div class="col-md-2">
+                    <a href="{{ url_for('os.listar_os') }}" class="btn btn-outline-secondary w-100">Limpar Filtros</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table id="tabela-os" class="table table-hover mb-0">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>OS #</th>
+                            <th>Data</th>
+                            <th>Cliente</th>
+                            <th>Veículo</th>
+                            <th>Placa</th>
+                            <th>Vendedor</th>
+                            <th>Total Geral</th>
+                            <th>Status</th>
+                            <th class="text-center no-search">Ações</th>
+                        </tr>
+                        {# FILTROS NAS COLUNAS #}
+                        <tr class="search-row bg-secondary">
+                            <th><input type="text" name="os_id" value="{{ filtros.os_id or '' }}" class="form-control form-control-sm" placeholder="ID..."></th>
+                            <th><input type="date" name="data" value="{{ filtros.data or '' }}" class="form-control form-control-sm"></th> 
+                            <th><input type="text" name="cliente" value="{{ filtros.cliente or '' }}" class="form-control form-control-sm" placeholder="Cliente..."></th>
+                            <th><input type="text" name="veiculo" value="{{ filtros.veiculo or '' }}" class="form-control form-control-sm" placeholder="Veículo..."></th>
+                            <th><input type="text" name="placa" value="{{ filtros.placa or '' }}" class="form-control form-control-sm" placeholder="Placa..."></th>
+                            <th><input type="text" name="vendedor" value="{{ filtros.vendedor or '' }}" class="form-control form-control-sm" placeholder="Vendedor..."></th>
+                            <th></th>
+                            <th>
+                                <select name="status" class="form-select form-select-sm">
+                                    <option value="">Todos...</option>
+                                    <option value="Aberta" {% if filtros.status == 'Aberta' %}selected{% endif %}>ABERTA</option>
+                                    <option value="Finalizada" {% if filtros.status == 'Finalizada' %}selected{% endif %}>FINALIZADA</option>
+                                    <option value="Cancelada" {% if filtros.status == 'Cancelada' %}selected{% endif %}>CANCELADA</option>
+                                </select>
+                            </th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if ordens %}
+                            {% for os in ordens %}
+                            <tr class="{% if os.status == 'Cancelada' %}table-light text-muted opacity-75{% elif os.status == 'Finalizada' %}table-success-light{% endif %}">
+                                <td><strong>{{ os.id }}</strong></td>
+                                <td>{{ os.data_emissao.strftime('%d/%m/%Y') }}</td> 
+                                <td>{{ os.cliente.nome if os.cliente else 'N/D' }}</td>
+                                <td>{{ os.veiculo_motor or 'N/D' }}</td>
+                                <td><span class="text-break">{{ os.veiculo.placa if os.veiculo else '-' }}</span></td>
+                                <td><span class="text-break">{{ os.vendedor_nome if os.vendedor_nome else '-' }}</span></td>
+                                <td class="fw-bold {% if os.status == 'Cancelada' %}text-secondary{% else %}text-primary{% endif %}">
+                                    {{ os.valor_geral | moeda }}
+                                </td>
+                                <td>
+                                    {# --- ATUALIZAÇÃO DE CORES DA OPÇÃO 1 --- #}
+                                    {% if os.status == 'Cancelada' %}
+                                        <span class="badge bg-danger">CANCELADA</span>
+                                    {% elif os.status == 'Finalizada' %}
+                                        <span class="badge bg-success"><i class="bi bi-check-all"></i> FINALIZADA</span>
+                                    {% else %}
+                                        <span class="badge bg-primary">ABERTA</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-center text-nowrap">
+                                    <div class="btn-group flex-nowrap">
+                                        <a href="{{ url_for('os.visualizar_os', id=os.id) }}" class="btn btn-sm btn-outline-secondary" title="Imprimir">
+                                            <i class="bi bi-printer"></i>
+                                        </a>
+                                        {% if os.status == 'Aberta' %}
+                                            <a href="{{ url_for('os.editar_os', id=os.id) }}" class="btn btn-sm btn-outline-primary" title="Editar">
+                                                <i class="bi bi-pencil"></i>
+                                            </a>
+                                            
+                                            {% if not os.cliente or os.cliente.pendencias_cadastro %}
+                                            <a class="btn btn-sm btn-warning" href="{{ url_for('os.editar_os', id=os.id) }}" title="Cadastro pendente: {{ os.cliente.pendencias_cadastro|join(', ') if os.cliente else 'Cliente válido vinculado' }}">Completar cadastro</a>
+                                            {% else %}
+                                            <button type="button" class="btn btn-sm btn-success" title="Finalizar OS"
+                                                    onclick="finalizarOS({{ os.id }}, '{{ os.data_finalizacao_anterior.isoformat() if os.data_finalizacao_anterior else '' }}')">
+                                                <i class="bi bi-check2-circle"></i>
+                                            </button>
+                                            {% endif %}
+                                            
+                                        {% else %}
+                                            {# --- ATUALIZAÇÃO BOTÃO VISUALIZAR PARA VERDE --- #}
+                                            <a href="{{ url_for('os.editar_os', id=os.id) }}" class="btn btn-sm btn-outline-success" title="Visualizar Dados">
+                                                <i class="bi bi-eye"></i>
+                                            </a>
+                                            {% if os.status == 'Finalizada' %}
+                                            {% if current_user.role_id in [1, 2] %}
+                                            <button type="button" class="btn btn-sm btn-outline-warning" title="Reabrir OS" aria-label="Reabrir OS"
+                                                    onclick="reabrirOS({{ os.id }}, '{{ os.fechamento.data_referencia.strftime('%d/%m/%Y') if os.fechamento and os.fechamento.data_referencia else 'Data não registrada' }}')">
+                                                <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                                            </button>
+                                            {% endif %}
+                                            <button type="button" class="btn btn-sm btn-warning" title="Alterar Datas de Fechamento"
+                                                    onclick="abrirModalDataFechamento({{ os.id }}, '{{ os.fechamento.data_referencia.strftime('%Y-%m-%d') if os.fechamento and os.fechamento.data_referencia else '' }}', '{{ os.data_saida_veiculo.strftime('%Y-%m-%d') if os.data_saida_veiculo else '' }}')">
+                                                <i class="bi bi-calendar-event"></i>
+                                            </button>
+                                            {% endif %}
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr><td colspan="9" class="text-center py-5 text-muted">Nenhuma Ordem de Serviço encontrada com os filtros aplicados.</td></tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div class="modal fade" id="modalReabrirOS" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-secondary text-white">
+                <h5 class="modal-title">Reabrir OS <span id="numeroReabrirOS"></span></h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <form id="formReabrirOS" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-body">
+                    <p><strong>Fechamento atual:</strong> <span id="dataReabrirOS"></span> (data de referência).</p>
+                    <p>A OS voltará para Aberta e as baixas de estoque serão estornadas. Ela ficará fora dos relatórios de finalizadas até ser finalizada novamente.</p>
+                    <div class="alert alert-warning">Custos, anexos e lançamentos financeiros serão preservados. Recebíveis, despesas e comissões em folha precisam ser conferidos caso a OS seja alterada.</div>
+                    <label for="motivoReabrirOS" class="form-label fw-bold">Motivo da reabertura</label>
+                    <textarea id="motivoReabrirOS" name="motivo_reabertura" class="form-control" rows="3" maxlength="1000" required></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-warning">Confirmar reabertura</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{# --- MODAL PARA FINALIZAR A OS --- #}
+<div class="modal fade" id="modalFinalizarOS" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title"><i class="bi bi-check-circle"></i> Finalizar OS</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="formFinalizarOS" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-body">
+                    <p>Esta OS será enviada para o fechamento financeiro. Para editar depois, será necessário reabri-la com um Master/Admin.</p>
+                    <p id="avisoFechamentoAnterior" class="alert alert-info d-none"></p>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Data de Referência (Relatório Financeiro)</label>
+                        <input type="date" name="data_referencia" class="form-control border-success" value="{{ hoje.strftime('%Y-%m-%d') if hoje else '' }}" required>
+                        <div class="form-text">Data que esta OS entrará no Relatório Financeiro e Lucratividade.</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success fw-bold"><i class="bi bi-check2"></i> Confirmar Finalização</button>
+                </div>
+            </form>
+</div>
+    </div>
+</div>
+
+{# --- MODAL PARA ALTERAR DATA DE FECHAMENTO --- #}
+<div class="modal fade" id="modalAlterarDataFechamento" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-warning text-dark">
+                <h5 class="modal-title"><i class="bi bi-calendar-event"></i> Alterar Datas de Fechamento</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="formAlterarDataFechamento" method="POST">
+                <div class="modal-body">
+                    <p>Corrija as datas da OS caso tenham sido informadas incorretamente.</p>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Data de Referência (Relatório Financeiro)</label>
+                        <input type="date" name="nova_data_referencia" id="inputNovaDataRef" class="form-control border-warning" required>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Data de Saída do Veículo</label>
+                        <input type="date" name="nova_data_saida" id="inputNovaDataSaida" class="form-control border-warning" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-warning fw-bold"><i class="bi bi-save"></i> Salvar Alterações</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
+<script src="https://code.jquery.com/jquery-3.7.0.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+
+<script>
+$(document).ready(function() {
+    var table = $('#tabela-os').DataTable({
+        language: { url: '//cdn.datatables.net/plug-ins/1.13.6/i18n/pt-BR.json' },
+        order: [[0, 'desc']], 
+        dom: 'rtip', 
+        pageLength: 25
+    });
+
+    // Auto-submit ao mudar Status ou Data na coluna
+    $('select[name="status"], input[name="data"]').on('change', function() {
+        $('#formFiltros').submit();
+    });
+});
+
+// --- FUNÇÃO PARA FINALIZAR A OS COM SEGURANÇA ---
+function reabrirOS(osId, dataAnterior) {
+    const form = document.getElementById('formReabrirOS');
+    form.action = `/os/reabrir/${osId}`;
+    document.getElementById('numeroReabrirOS').textContent = `#${osId}`;
+    document.getElementById('dataReabrirOS').textContent = dataAnterior;
+    document.getElementById('motivoReabrirOS').value = '';
+    new bootstrap.Modal(document.getElementById('modalReabrirOS')).show();
+}
+
+function finalizarOS(osId, dataAnterior = '') {
+    const form = document.getElementById('formFinalizarOS');
+    form.action = `/os/finalizar/${osId}`;
+    
+    // Configurar a data padrão para o dia de hoje
+    const dateInput = form.querySelector('input[name="data_referencia"]');
+    dateInput.value = dataAnterior;
+    const aviso = document.getElementById('avisoFechamentoAnterior');
+    aviso.classList.toggle('d-none', !dataAnterior);
+    aviso.textContent = dataAnterior ? `Fechamento anterior à reabertura: ${dataAnterior.split('-').reverse().join('/')}. Confira a data antes de finalizar.` : '';
+    if (!dateInput.value) {
+        const today = new Date();
+        // Ajuste de timezone para pegar a data correta local
+        today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
+        dateInput.value = today.toISOString().split('T')[0];
+    }
+    
+    // Exibir o modal
+    const modal = new bootstrap.Modal(document.getElementById('modalFinalizarOS'));
+    modal.show();
+}
+
+// --- FUNÇÃO PARA ABRIR O MODAL DE ALTERAR DATAS DA OS FINALIZADA ---
+function abrirModalDataFechamento(osId, dataRefAtual, dataSaidaAtual) {
+    const form = document.getElementById('formAlterarDataFechamento');
+    form.action = `/os/alterar_data_fechamento/${osId}`;
+    
+    document.getElementById('inputNovaDataRef').value = dataRefAtual;
+    document.getElementById('inputNovaDataSaida').value = dataSaidaAtual;
+    
+    const modal = new bootstrap.Modal(document.getElementById('modalAlterarDataFechamento'));
+    modal.show();
+}
+</script>
+
+<style>
+    .search-row input { font-size: 0.8rem; padding: 2px 5px; }
+    .search-row select { font-size: 0.8rem; padding: 2px 5px; }
+    #tabela-os_wrapper .dataTables_paginate { padding: 10px; }
+    .table-success-light { background-color: rgba(25, 135, 84, 0.05); }
+</style>
+{% endblock %}

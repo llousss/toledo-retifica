@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="card shadow mx-auto" style="max-width: 650px;">
+    <div class="card-header bg-secondary text-white"><h5 class="mb-0">Possível duplicidade</h5></div>
+    <div class="card-body">
+        <p>{{ aviso.message }}</p>
+        <ul>{% for registro in aviso.registros %}<li>#{{ registro.id }} — {{ registro.resumo }}</li>{% endfor %}</ul>
+        <p class="text-muted">Nenhum novo registro foi salvo.</p>
+        <form method="POST" action="{{ destino }}">
+            {% for chave, valores in campos.lists() %}{% if chave not in ['csrf_token', '_confirmacao_duplicidade'] %}
+            {% for valor in valores %}<input type="hidden" name="{{ chave }}" value="{{ valor }}">{% endfor %}
+            {% endif %}{% endfor %}
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="_confirmacao_duplicidade" value="{{ aviso.token or '' }}">
+            <button type="button" class="btn btn-outline-secondary" onclick="history.back()">Voltar e revisar</button>
+            {% if not aviso.bloqueado %}<button type="submit" class="btn btn-warning">Sim, criar mesmo assim</button>{% endif %}
+        </form>
+    </div>
+</div>
+{% endblock %}

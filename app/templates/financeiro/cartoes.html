@@ -1,0 +1,413 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+    /* Correção para transparência e sobreposição do modal vista na imagem */
+    .modal-content {
+        background-color: #ffffff !important;
+        border: none;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    }
+    .modal-body {
+        background-color: #ffffff !important;
+        position: relative;
+        z-index: 1060;
+    }
+    .modal-header {
+        border-bottom: 1px solid #dee2e6;
+    }
+    .modal-footer {
+        border-top: 1px solid #dee2e6;
+        background-color: #f8f9fa;
+    }
+
+    .card-header-cartao {
+        background-color: #00a1ff; /* Azul da imagem */
+        color: white;
+        font-weight: bold;
+        text-transform: uppercase;
+    }
+    .table-cartao thead {
+        background-color: #00a1ff;
+        color: white;
+    }
+    .table-cartao tbody tr td {
+        border-color: #dee2e6;
+        vertical-align: middle;
+        font-weight: 500;
+    }
+    .footer-total {
+        font-weight: bold;
+        background-color: #f8f9fa;
+    }
+    
+    /* Estilização das Abas */
+    .nav-tabs .nav-link {
+        color: #495057;
+        font-weight: bold;
+        border: 1px solid #dee2e6;
+        margin-right: 5px;
+        background-color: #f8f9fa;
+    }
+    .nav-tabs .nav-link.active {
+        background-color: #00a1ff !important;
+        color: white !important;
+        border-bottom-color: transparent;
+    }
+</style>
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold text-primary"><i class="bi bi-credit-card-2-back"></i> Controle de Cartões de Crédito</h2>
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNovoCartao">
+                <i class="bi bi-plus-lg"></i> Cadastrar Cartão
+            </button>
+            <button class="btn btn-primary shadow" data-bs-toggle="modal" data-bs-target="#modalNovaCompra">
+                <i class="bi bi-cart-plus"></i> Novo Lançamento
+            </button>
+        </div>
+    </div>
+
+    {# SEÇÃO DE FILTROS #}
+    <div class="card shadow-sm border-0 mb-4 bg-light">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('financeiro.listar_cartoes') }}" class="row g-3 align-items-end">
+                
+                {# Campo oculto para preservar a aba ativa #}
+                <input type="hidden" name="cartao_id" id="input_aba_ativa" value="{{ active_cartao_id or '' }}">
+
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-uppercase">Mês de Referência</label>
+                    <select name="mes" class="form-select border-primary">
+                        <option value="0" {% if mes_sel == 0 or not mes_sel %}selected{% endif %}>Todos os Meses</option>
+                        {% set meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'] %}
+                        {% for i in range(1, 13) %}
+                        <option value="{{ i }}" {% if mes_sel == i %}selected{% endif %}>{{ meses[i-1] }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-uppercase">Ano</label>
+                    <input type="number" name="ano" class="form-control border-primary" value="{{ ano_sel if ano_sel and ano_sel != 0 else '' }}" placeholder="Todos os Anos" min="2000" max="2100" step="1">
+                </div>
+                <div class="col-md-6 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary w-100"><i class="bi bi-search"></i> Filtrar Período</button>
+                    <a href="{{ url_for('financeiro.listar_cartoes') }}" class="btn btn-outline-secondary w-100">Limpar</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {# SISTEMA DE ABAS DINÂMICAS #}
+    {% if dados_cartoes %}
+    <ul class="nav nav-tabs" id="cartoesTabs" role="tablist">
+        {% for dc in dados_cartoes %}
+        <li class="nav-item" role="presentation">
+            <button class="nav-link tab-cartao-btn {% if (active_cartao_id == dc.info.id) or (not active_cartao_id and loop.first) %}active{% endif %}" 
+                    id="tab-{{ dc.info.id }}" 
+                    data-bs-toggle="tab" 
+                    data-bs-target="#content-{{ dc.info.id }}" 
+                    data-cartao-id="{{ dc.info.id }}"
+                    type="button" 
+                    role="tab">
+                <i class="bi bi-credit-card"></i> {{ dc.info.nome }}
+            </button>
+        </li>
+        {% endfor %}
+    </ul>
+
+    <div class="tab-content pt-4" id="cartoesTabsContent">
+        {% for dc in dados_cartoes %}
+        <div class="tab-pane fade {% if (active_cartao_id == dc.info.id) or (not active_cartao_id and loop.first) %}show active{% endif %}" 
+             id="content-{{ dc.info.id }}" 
+             role="tabpanel">
+            
+            <div class="card shadow border-dark mb-5">
+                <div class="card-header card-header-cartao d-flex justify-content-between align-items-center">
+                    <span>DETALHES: {{ dc.info.nome }} (VENCIMENTO: {{ dc.info.dia_vencimento or 'NÃO DEFINIDO' }})</span>
+                    <div class="btn-group">
+                        <button class="btn btn-sm btn-light text-primary shadow-sm fw-bold border-0 me-2" data-bs-toggle="modal" data-bs-target="#modalEditarCartao{{ dc.info.id }}">
+                            <i class="bi bi-pencil-square"></i> Editar Cartão
+                        </button>
+                        <form action="{{ url_for('financeiro.remover_cartao', id=dc.info.id) }}" method="POST" class="d-inline" onsubmit="return confirm('ATENÇÃO: Isso excluirá o cartão e TODOS os lançamentos dele permanentemente. Confirmar?')">
+                            <button type="submit" class="btn btn-sm btn-danger shadow-sm">
+                                <i class="bi bi-trash3-fill"></i> Excluir
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                {# MODAL EDITAR CARTÃO #}
+                <div class="modal fade" id="modalEditarCartao{{ dc.info.id }}" tabindex="-1">
+                    <div class="modal-dialog modal-dialog-centered">
+                        <div class="modal-content border-0 shadow">
+                            <form action="{{ url_for('financeiro.editar_cartao', id=dc.info.id) }}" method="POST">
+                                <div class="modal-header bg-primary text-white">
+                                    <h5 class="modal-title">Editar Cartão</h5>
+                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                </div>
+                                <div class="modal-body bg-white p-4">
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold">NOME DO CARTÃO (BANCO)</label>
+                                        <input type="text" name="nome" class="form-control" value="{{ dc.info.nome }}" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold">DIA DE VENCIMENTO DA FATURA</label>
+                                        <input type="number" name="dia_vencimento" class="form-control" value="{{ dc.info.dia_vencimento or '' }}" placeholder="Ex: 25" min="1" max="31">
+                                        <small class="text-muted">Se preenchido, o filtro de mês respeitará o ciclo da fatura ao invés do mês corrido.</small>
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="submit" class="btn btn-primary w-100 shadow-sm">SALVAR ALTERAÇÕES</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-bordered text-center mb-0 table-cartao">
+                            <thead>
+                                <tr>
+                                    <th>DATA</th>
+                                    <th>LOCAL DE COMPRA</th>
+                                    <th>COLABORADOR</th>
+                                    <th>VALOR DA COMPRA</th>
+                                    <th>QUANTIDADE PARCELA</th>
+                                    <th>VALOR PARCELA</th>
+                                    <th>SALDO DEVEDOR</th>
+                                    <th>AÇÕES</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for compra in dc.compras %}
+                                <tr>
+                                    <td>{{ compra.data_compra.strftime('%d/%m/%Y') }}</td>
+                                    <td class="text-start">
+                                        {{ compra.local_compra }}
+                                        {% if compra.is_insumo %}<span class="badge bg-warning text-dark ms-1" title="Entra no relatório de Compras de Insumos">Insumo</span>{% endif %}
+                                    </td>
+                                    <td>{{ compra.colaborador or '-' }}</td>
+                                    <td>{{ compra.valor_total | moeda }}</td>
+                                    <td>
+                                        {# --- INÍCIO DA ATUALIZAÇÃO: Remoção dos botões manuais --- #}
+                                        <div class="d-flex align-items-center justify-content-center">
+                                            <span class="badge bg-light text-dark border px-3 py-2 fs-6 shadow-sm">{{ compra.parcela_atual }} / {{ compra.total_parcelas }}</span>
+                                        </div>
+                                        {# --- FIM DA ATUALIZAÇÃO --- #}
+                                    </td>
+                                    <td class="fw-bold">{{ compra.valor_parcela | moeda }}</td>
+                                    <td class="text-danger fw-bold">{{ compra.saldo_devedor | moeda }}</td>
+                                    <td>
+                                        <div class="btn-group">
+                                            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalEditarCompra{{ compra.id }}">
+                                                <i class="bi bi-pencil-square"></i>
+                                            </button>
+                                            <form action="{{ url_for('financeiro.excluir_compra_cartao', id=compra.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Excluir este lançamento específico?')">
+                                                <input type="hidden" name="mes" value="{{ mes_sel }}">
+                                                <input type="hidden" name="ano" value="{{ ano_sel }}">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+
+                                {# MODAL EDITAR COMPRA #}
+                                <div class="modal fade" id="modalEditarCompra{{ compra.id }}" tabindex="-1" aria-hidden="true">
+                                    <div class="modal-dialog modal-lg modal-dialog-centered">
+                                        <div class="modal-content border-0 shadow-lg">
+                                            <form action="{{ url_for('financeiro.editar_compra_cartao', id=compra.id) }}" method="POST">
+                                                
+                                                <input type="hidden" name="filtro_mes" value="{{ mes_sel }}">
+                                                <input type="hidden" name="filtro_ano" value="{{ ano_sel }}">
+
+                                                <div class="modal-header bg-primary text-white">
+                                                    <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square"></i> Editar Lançamento (Parcela {{ compra.parcela_atual }})</h5>
+                                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                                                </div>
+                                                <div class="modal-body text-dark text-start bg-white p-4">
+                                                    <div class="row g-3">
+                                                        <div class="col-md-6">
+                                                            <label class="form-label fw-bold small text-uppercase">Data da Compra</label>
+                                                            <input type="date" name="data" class="form-control" value="{{ compra.data_compra.strftime('%Y-%m-%d') }}" required>
+                                                        </div>
+                                                        <div class="col-md-6">
+                                                            <label class="form-label fw-bold small text-uppercase">Local de Compra</label>
+                                                            <input type="text" name="local" class="form-control" value="{{ compra.local_compra }}" required>
+                                                        </div>
+                                                        <div class="col-md-6">
+                                                            <label class="form-label fw-bold small text-uppercase">Colaborador</label>
+                                                            <input type="text" name="colaborador" class="form-control" value="{{ compra.colaborador or '' }}">
+                                                        </div>
+                                                        <div class="col-md-6">
+                                                            <label class="form-label fw-bold small text-uppercase">Valor Total</label>
+                                                            <input type="text" name="valor" class="form-control money" value="{{ compra.valor_total | moeda }}" required>
+                                                        </div>
+                                                        {# --- INÍCIO DA ATUALIZAÇÃO: Removido o campo Parcela Atual e ajustado o layout --- #}
+                                                        <div class="col-md-12">
+                                                            <label class="form-label fw-bold small text-uppercase">Total Parcelas (Atualiza cálculo do saldo)</label>
+                                                            <input type="number" name="parcelas" class="form-control" value="{{ compra.total_parcelas }}" min="1">
+                                                        </div>
+                                                        {# --- FIM DA ATUALIZAÇÃO --- #}
+                                                        <div class="col-md-12">
+                                                            <div class="form-check form-switch">
+                                                                <input class="form-check-input" type="checkbox" name="is_insumo" id="isInsumoCompraEdit{{ compra.id }}"
+                                                                    {% if compra.is_insumo %}checked{% endif %}>
+                                                                <label class="form-check-label fw-bold text-dark small" for="isInsumoCompraEdit{{ compra.id }}">Esta
+                                                                    compra é de insumo (entra no relatório de Insumos)</label>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div class="modal-footer">
+                                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                                    <button type="submit" class="btn btn-primary px-4 shadow-sm">Salvar Alterações</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </tbody>
+                            <tfoot>
+                                <tr class="footer-total">
+                                    <td colspan="5" class="text-end text-uppercase">Totais do Cartão neste mês:</td>
+                                    <td>{{ dc.total_parcelas | moeda }}</td>
+                                    <td class="text-danger fw-bold">{{ dc.total_devedor | moeda }}</td>
+                                    <td></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="alert alert-info text-center py-5 shadow-sm">
+        <i class="bi bi-info-circle fs-2 d-block mb-3"></i>
+        Nenhum lançamento encontrado para os filtros selecionados ou nenhum cartão cadastrado.
+    </div>
+    {% endif %}
+</div>
+
+{# MODAL NOVO CARTÃO #}
+<div class="modal fade" id="modalNovoCartao" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form action="{{ url_for('financeiro.novo_cartao') }}" method="POST">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">Cadastrar Novo Cartão</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body bg-white p-4">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">NOME DO CARTÃO (BANCO)</label>
+                        <input type="text" name="nome" class="form-control" placeholder="Ex: ITAÚ FINAL 1234" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">DIA DE VENCIMENTO DA FATURA</label>
+                        <input type="number" name="dia_vencimento" class="form-control" placeholder="Ex: 25" min="1" max="31">
+                        <small class="text-muted">Se preenchido, o filtro de mês respeitará o ciclo da fatura ao invés do mês corrido.</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary w-100 shadow-sm">CADASTRAR CARTÃO</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{# MODAL NOVA COMPRA #}
+<div class="modal fade" id="modalNovaCompra" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form action="{{ url_for('financeiro.nova_compra_cartao') }}" method="POST">
+                
+                <input type="hidden" name="filtro_mes" value="{{ mes_sel }}">
+                <input type="hidden" name="filtro_ano" value="{{ ano_sel }}">
+
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title">Novo Lançamento no Cartão</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body bg-white p-4">
+                    <div class="alert alert-info small mb-4 py-2 border-0">
+                        <i class="bi bi-info-circle-fill"></i> Ao inserir um número maior que 1 em "Total de Parcelas", o sistema criará automaticamente os lançamentos para os meses seguintes.
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">SELECIONAR CARTÃO</label>
+                            <select name="cartao_id" class="form-select" required>
+                                <option value="">Selecione...</option>
+                                {% for c in todos_cartoes %}
+                                <option value="{{ c.id }}" {% if active_cartao_id == c.id %}selected{% endif %}>{{ c.nome }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">DATA DA PRIMEIRA COMPRA</label>
+                            <input type="date" name="data" class="form-control" required value="{{ hoje.strftime('%Y-%m-%d') }}">
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label fw-bold">LOCAL DE COMPRA</label>
+                            <input type="text" name="local" class="form-control" placeholder="Ex: WINNER ACADEMIA" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">COLABORADOR</label>
+                            <input type="text" name="colaborador" class="form-control" placeholder="Quem comprou?">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">VALOR TOTAL DA COMPRA</label>
+                            <input type="text" name="valor" class="form-control money" placeholder="R$ 0,00" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold text-primary">TOTAL DE PARCELAS</label>
+                            <input type="number" name="parcelas" class="form-control border-primary fw-bold" min="1" value="1" required>
+                        </div>
+                        <div class="col-md-12">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="insumoNovaCompra" name="is_insumo">
+                                <label class="form-check-label fw-bold text-dark small" for="insumoNovaCompra">Esta compra é de insumo (entra no relatório de Insumos)</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-dark w-100 shadow-sm">SALVAR LANÇAMENTO</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script>
+    document.addEventListener('input', e => {
+        if (e.target.classList.contains('money')) {
+            let v = e.target.value.replace(/\D/g, "");
+            v = (v / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            e.target.value = v;
+        }
+    });
+
+    $(document).ready(function() {
+        $('.tab-cartao-btn').on('shown.bs.tab', function (e) {
+            var cartaoId = $(e.target).data('cartao-id');
+            $('#input_aba_ativa').val(cartaoId);
+        });
+
+        if (!$('#input_aba_ativa').val()) {
+            var primeiraAba = $('.tab-cartao-btn').first().data('cartao-id');
+            if (primeiraAba) {
+                $('#input_aba_ativa').val(primeiraAba);
+            }
+        }
+    });
+</script>
+{% endblock %}

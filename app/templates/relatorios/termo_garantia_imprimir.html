@@ -1,0 +1,221 @@
+{% extends 'base.html' %}
+
+{% block content %}
+{% set labels_pagamento = {'pix': 'Pix', 'cartao_credito': 'Cartão de Crédito', 'cartao_debito': 'Cartão de Débito', 'boleto': 'Boleto', 'cheque': 'Cheque', 'dinheiro': 'Dinheiro'} %}
+{% set cliente_tipo = ordem.cliente.tipo_pessoa if ordem.cliente else 'Fisica' %}
+<div class="container bg-white p-4 shadow border rounded print-container text-dark" id="printableArea">
+
+    {# ===================== PÁGINA 1 ===================== #}
+    <div class="certificado-pagina text-start">
+        <h3 class="fw-bold text-center mb-4">CERTIFICADO DE GARANTIA</h3>
+
+        <p class="fw-bold mb-1">I - Retífica Responsável</p>
+        <p class="fw-bold mb-1">RETÍFICA EXEMPLO DE MOTORES LTDA</p>
+        <p class="fw-bold mb-1">CNPJ/MF nº 00.000.000/0001-91</p>
+        <p class="fw-bold mb-1">Rua Exemplo, nº 100, Centro, Cidade/UF – CEP: 00000-000</p>
+        <p class="fw-bold mb-1">Telefone: (00) 90000-0002 / (00) 90000-0001</p>
+        <p class="fw-bold mb-4">E-mail: contato@retifica-exemplo.invalid</p>
+
+        <p class="fw-bold small mb-1">V - Manual de Reinstalação de Motor Retificado:</p>
+        <p class="small mb-1">Número: ______________________________</p>
+        <p class="small mb-4">Datado de: ______________________________</p>
+
+        <p class="mb-3">Certificamos que o motor acima especificado está garantido conforme as Normas de Garantia, documento integrante deste Certificado, ora concedido ao abaixo assinado, que declara:</p>
+
+        <p class="fw-bold mb-1">1)HAVER RECEBIDO O MOTOR FUNCIONANDO EM PERFEITAS CONDIÇÕES;</p>
+        <p class="fw-bold mb-1">2)HAVER RECEBIDO ESTE CERTIFICADO DEVIDAMENTE PREEENCHIDO;</p>
+        <p class="fw-bold mb-4">3)QUE O MOTOR FOI INSTALADO CONFORME O "MANUAL DE REINSTALAÇÃO DE MOTOR RETIFICADO" E QUE TOMOU CIÊNCIA, BEM COMO RECEBEU EXPLICAÇÕES SOBRE TODO O CONTEÚDO CONSTANTE DESTA CERTIFICAÇÃO DE GARANTIA E QUE ESTÁ DE ACORDO COM AS CONDIÇÕES, TERMOS E NORMAS QUE COMPÕE ESTE CERTIFICADO DE GARANTIA.</p>
+
+        <p class="mb-5">__________________, ______ de __________________ de {{ termo.data_inicio.year if termo.data_inicio else '2026' }}.</p>
+
+        <div class="row text-center mt-4">
+            <div class="col-6">
+                <hr class="signature-line">
+                <p class="small mb-0">(assinatura do cliente)</p>
+            </div>
+            <div class="col-6">
+                <hr class="signature-line">
+                <p class="small fw-bold mb-0">RETÍFICA EXEMPLO DE MOTORES LTDA</p>
+            </div>
+        </div>
+    </div>
+
+    {# ===================== PÁGINA 2 ===================== #}
+    <div class="certificado-pagina text-start quebra-pagina">
+        <p class="fw-bold mb-1">II - Proprietário do Veículo</p>
+        <p class="mb-1">Nome: {{ termo.cliente_nome or ordem.cliente.nome if ordem.cliente else '' }}</p>
+        <p class="mb-1">CNPJ: {{ termo.cliente_documento if cliente_tipo == 'Juridica' else '' }}</p>
+        <p class="mb-1">RG: {{ termo.cliente_documento if cliente_tipo != 'Juridica' else '' }}</p>
+        <p class="mb-4">Endereço: {{ termo.cliente_endereco or '' }}</p>
+
+        <p class="fw-bold mb-1">III – Dados do Veículo</p>
+        <p class="mb-1">Motor nº: {{ termo.veiculo_motor or '' }}</p>
+        <p class="mb-1">Equipamento Marca: ______________________________</p>
+        <p class="mb-1">Modelo: ______________________________</p>
+        <p class="mb-1">Placas: {{ termo.veiculo_placa or '' }}</p>
+        <p class="mb-4">Km/Horas: {{ termo.km_atual or '' }}</p>
+
+        <p class="fw-bold mb-1">IV - Ordem de Serviço</p>
+        <p class="mb-1">Número: {{ ordem.id }}</p>
+        <p class="mb-1">Condições de Pagamento: {{ labels_pagamento.get(ordem.forma_pagamento, ordem.forma_pagamento or '') }}</p>
+        <p class="mb-1">Nota Fiscal: ______________________________</p>
+        <p class="mb-4">Data de Emissão: {{ termo.data_emissao.strftime('%d/%m/%Y') if termo.data_emissao else '' }}</p>
+
+        <h5 class="fw-bold text-center mt-5 mb-3">TERMO DE GARANTIA</h5>
+        <p class="fw-bold text-center mb-1">A garantia tem o seguinte prazo de validade:</p>
+        <p class="fw-bold text-center mb-5">{{ termo.prazo_garantia or '______________' }}, ou seja, o limite que vencer primeiro, a contar da data da assinatura do Certificado de Garantia</p>
+
+        <h5 class="fw-bold text-center mb-3">NORMAS DE GARANTIA</h5>
+        <p class="fw-bold mb-2">I – Disposições Gerais:</p>
+        <ol class="small ps-4">
+            <li class="mb-2">O motor, objeto do Certificado de Garantia, foi reparado corretamente e conforme as normas técnicas desta Retífica e "Manual de Reinstalação do Motor", o qual passa a ser parte integrante da garantia, devidamente preenchido e assinado pela empresa instaladora e pelo proprietário do motor, de forma que as responsabilidades pelos trabalhos efetuados, fiquem claras para as partes aqui envolvidas e que se possa reclamar a quem de direito.</li>
+            <li class="mb-2">Em caso de eventual retrabalho, o atendimento se dará na sede desta Retífica, se o cliente não estiver inadimplente; atendimentos externos correrão por conta do cliente e deverão ser acertados previamente.</li>
+            <li class="mb-2">Não estão incluídos nesta garantia, itens cuja troca seja prevista no período de garantia, como os de manutenção preventiva obrigatória.</li>
+            <li class="mb-2">Atendido o disposto no Termo de Garantia, nestas Normas de Garantia e ao que consta do "Manual de Reinstalação do Motor" no veículo, e seu correto uso, será dado início a análise do ocorrido e definição de suas causas.</li>
+            <li class="mb-2">Se após a desmontagem e análise não forem constatadas evidências de contaminação por impurezas, uso inadequado ou falha de manutenção, todos esses fatos devidamente demonstrados e acordado pelo cliente, a Retífica compromete-se a reparar o motor utilizando-se, para tanto, de seus equipamentos e recursos técnicos de que dispõe em sua sede, substituindo, sem ônus ao cliente, qualquer peça fornecida, respeitado o disposto no item 6 abaixo, bem como fornecendo a mão-de-obra necessária para reparo do motor.</li>
+            <li class="mb-2">As peças novas empregadas na reforma do motor são de primeira linha e garantidas pela fábrica que reserva ao direito de analisá-las em caso de defeito, de forma a determinar a origem do problema apresentado. Nesses casos, o atendimento em garantia, fica condicionado ao laudo do fabricante.</li>
+            <li class="mb-2">Em caso de pane com o motor, este deve ser imobilizado, imediatamente, e removido para o ponto mais próximo de atendimento mecânico, onde será decidida a ação a ser tomada. Caso o responsável do veículo, após o agravante, insista em prosseguir rodando com o veículo, e em decorrência desse fato houver um agravado, ou seja, uma extensão dos danos iniciais, acarretando despesas adicionais, estas correrão por conta do cliente, não cabendo a Retifica nenhuma responsabilidade sobre o fato. Obs.: Nunca remover o óleo do cárter em caso de pane.</li>
+            <li class="mb-2">A garantia cessará caso haja desmontagem ou remoção de componentes ou agregados do motor, por pessoal não autorizado pela Retífica, se essa ação impedir a Retífica de determinar a origem da pane.</li>
+            <li class="mb-2">
+                A garantira também cessará automaticamente, caso:
+                <ol type="a" class="mt-2">
+                    <li class="mb-1">Não seja realizada qualquer uma das revisões obrigatórias indicadas no período total desta garantia;</li>
+                    <li class="mb-1">Não sejam realizadas as trocas de óleo e filtros, conforme indicado nesta garantia;</li>
+                    <li class="mb-1">O veículo ou motor seja apresentado para revisão com atraso acima de 20% do prazo limite de quilômetros indicados nesta garantia.</li>
+                </ol>
+            </li>
+            <li class="mb-2">Se por alguma eventualidade o motor for instalado de forma incorreta pela empresa instaladora, ou não foi executado conserto no porte de arrefecimento, ou sistema de injeção, turbinas ou parte elétrica, o motor perde a garantia.</li>
+            <li class="mb-2">Comprovado o direito do cliente, a garantia fica limitada à responsabilidade da Retífica ao reparo e/ou substituição dos itens defeituosos ou danificados pela ocorrência, respeitado o disposto no item 5 supra destas Normas Gerais, não cabendo qualquer reclamação por outros danos indiretos ou consequências advindas da paralisação do equipamento, se após a aprovação do cliente, este for reparado dentro de um prazo médio normal de atendimento para a natureza de serviço.</li>
+            <li class="mb-2">Qualquer reparo efetuado pela Retífica no motor no período estipulado de garantia, total ou parcial, não implica em nenhum direito eventual de extensão desta garantia.</li>
+            <li class="mb-2">Esta garantia substitui qualquer outra, expressa ou implícita, anteriormente conferida, por escrito ou verbalmente, pela Retífica e/ou seus funcionários ou prepostos.</li>
+        </ol>
+    </div>
+
+    {# ===================== PÁGINA 3 ===================== #}
+    <div class="certificado-pagina text-start quebra-pagina">
+        <p class="fw-bold mb-2">II – Exceções e Extinções da Garantia:</p>
+        <ol class="small ps-4">
+            <li class="mb-2">
+                A garantia não acoberta decisões tomadas conscientemente pelo cliente quanto a:
+                <ol type="a" class="mt-2">
+                    <li class="mb-1">Serviços de mão-de-obra necessários, mas não compulsórios, que por fator economia, sejam vetados pelo cliente na ocasião do orçamento dos serviços, se devidamente documentado, e em função destes, venham a ocorrer problemas posteriores de mau funcionamento ou paralisação por quebra de motor.</li>
+                    <li class="mb-1">Problemas de funcionamento de peças recuperadas por soldas ou enchimentos, tendo em vista que já é do conhecimento do cliente que sua recuperação é um risco que este insiste em correr e que a peça deveria ser substituída por uma nova ou usada em bom estado de remanufatura.</li>
+                    <li class="mb-1">Mau funcionamento ou danos no motor, causados por peças usadas, sujeitas à fadiga de material ou falhas prematuras, orçadas para substituição, mas não autorizadas por escrito, pelo cliente.</li>
+                    <li class="mb-1">Danos por montagem incorreta de terceiros, do motor no equipamento, conforme "Manual de Reinstalação do Motor".</li>
+                    <li class="mb-1">Revisões obrigatórias não realizadas, as quais geram problemas funcionais por falta de reapertos, regulagens e manutenções preventivas, e cujas consequências venham a danificar o motor.</li>
+                    <li class="mb-1">Hodômetro, manômetro de pressão de óleo ou luzes de alerta do painel inoperantes ou defeituosos.</li>
+                    <li class="mb-1">Retrabalhos de reparos, alterações de regulagens, quebra de lacres, inclusive os lacres do cabo de velocímetro, substituição de peças do motor, sem autorização expressa da Retífica.</li>
+                    <li class="mb-1">Danos causados por utilização de produtos de procedência duvidosa tais como combustíveis, filtros e óleos lubrificante, por ocasião das manutenções preventivas do motor e abastecimento.</li>
+                    <li class="mb-1">Danos causados por utilização de produtos de procedência duvidosa tais como combustíveis, filtros e óleos lubrificante, por ocasião das manutenções preventivas do motor e abastecimento.</li>
+                    <li class="mb-1">Mau funcionamento dos sistemas de carburação, injeção de combustível, ignição e elétrico, os quais são apenas limpos e testados por ocasião da reforma do motor e, portanto, não acobertados por esta garantia, nesses casos, se esses componentes necessitarem de reforma completa, serão efetuados orçamentos a parte.</li>
+                </ol>
+            </li>
+            <li class="mb-2">
+                As peças vitais do motor, tais como virabrequim, comando, bloco, cabeçote, bielas etc., são usinadas de acordo com as especificações de mercado, no entanto, podem, posteriormente a reforma do motor, sofrer alguma trinca em função de fadiga de material não prevista pelo fabricante dentro das condições normais de aproveitamento, nesses casos, o componente será substituído e cobrado a parte.
+                <ol type="a" class="mt-2">
+                    <li class="mb-1">Nenhum componente do motor poderá ser removido sem autorização da Retífica.</li>
+                    <li class="mb-1">Nenhum lacre aplicado no sistema de injeção ou no motor poderá ser removido.</li>
+                </ol>
+            </li>
+            <li class="mb-2">Para velocímetro inoperante, considera-se 300 (trezentos) kms rodados por dia, a ser descontado do prazo de garantia.</li>
+        </ol>
+
+        <p class="text-end mb-5">__________________, ______ de __________________ de {{ termo.data_termino.year if termo.data_termino else '2026' }}.</p>
+
+        <div class="row text-center mt-4">
+            <div class="col-6">
+                <hr class="signature-line">
+                <p class="small mb-0">(assinatura do cliente)</p>
+            </div>
+            <div class="col-6">
+                <hr class="signature-line">
+                <p class="small fw-bold mb-0">RETÍFICA EXEMPLO DE MOTORES LTDA</p>
+            </div>
+        </div>
+    </div>
+
+    {# ===================== PÁGINA 4: INFORMAÇÕES ESPECÍFICAS DESTE TERMO ===================== #}
+    <div class="certificado-pagina text-start quebra-pagina">
+        <h5 class="fw-bold text-center mb-4">INFORMAÇÕES ESPECÍFICAS DESTE TERMO</h5>
+
+        <p class="fw-bold mb-1">Descrição da Cobertura:</p>
+        <p class="mb-3">{{ termo.descricao_cobertura or '-' }}</p>
+
+        <div class="row mb-3">
+            <div class="col-md-4"><p class="mb-1"><strong>Início da Vigência:</strong> {{ termo.data_inicio.strftime('%d/%m/%Y') if termo.data_inicio else '-' }}</p></div>
+            <div class="col-md-4"><p class="mb-1"><strong>Término da Vigência:</strong> {{ termo.data_termino.strftime('%d/%m/%Y') if termo.data_termino else '-' }}</p></div>
+        </div>
+
+        {% if termo.condicoes %}
+        <p class="fw-bold mb-1">Condições:</p>
+        <p class="mb-3">{{ termo.condicoes }}</p>
+        {% endif %}
+
+        {% if termo.exclusoes %}
+        <p class="fw-bold mb-1">Exclusões:</p>
+        <p class="mb-3">{{ termo.exclusoes }}</p>
+        {% endif %}
+
+        {% if termo.observacoes %}
+        <p class="fw-bold mb-1">Observações:</p>
+        <p class="mb-3">{{ termo.observacoes }}</p>
+        {% endif %}
+
+        <div class="row text-center mt-5 pt-4">
+            <div class="col-6">
+                <hr class="signature-line">
+                <p class="small mb-0 fw-bold">{{ termo.emissor_nome or '' }}</p>
+                <p class="small text-muted">{{ termo.emissor_cargo or 'Responsável Emissor' }}</p>
+            </div>
+            <div class="col-6">
+                <hr class="signature-line">
+                <p class="small mb-0">Assinatura do Cliente</p>
+            </div>
+        </div>
+    </div>
+
+    {# ===================== PÁGINA 5: REVISÕES ===================== #}
+    <div class="certificado-pagina text-start quebra-pagina">
+        <table class="table table-bordered mb-5">
+            <tr><td colspan="2" class="text-center fw-bold">PRIMEIRA TROCA DE ÓLEO<br><span class="fw-normal small">OBS.: DE RESPONSABILIDADE DO CLIENTE</span></td></tr>
+            <tr><td colspan="2" class="text-center fw-bold">1.000 (MIL) KM OU 30 DIAS</td></tr>
+            <tr><td class="w-50">KM:</td><td class="w-50">DATA LIMITE:</td></tr>
+            <tr><td colspan="2">MARCA E TIPO DE ÓLEO</td></tr>
+            <tr><td colspan="2">MARCA E NÚMERO DO FILTRO MONTADO</td></tr>
+            <tr><td colspan="2">RESPONSÁVEL:</td></tr>
+            <tr><td colspan="2">CARIMBO DA EMPRESA:</td></tr>
+        </table>
+
+        <table class="table table-bordered">
+            <tr><td colspan="2" class="text-center fw-bold">PRIMEIRA REVISÃO GRÁTIS<br><span class="fw-normal small">OBS.: AGENDAR REVISÃO</span></td></tr>
+            <tr><td colspan="2" class="text-center fw-bold">5.000 (MIL) KM OU 30 DIAS</td></tr>
+            <tr><td class="w-50">KM:</td><td class="w-50">DATA LIMITE:</td></tr>
+            <tr><td colspan="2">EMPRESA EXECUTANTE:</td></tr>
+            <tr><td colspan="2">NOME DO RESPONSÁVEL:</td></tr>
+            <tr><td colspan="2">ASSINATURA DO RESPONSÁVEL:</td></tr>
+            <tr><td colspan="2">CARIMBO DA EMPRESA:</td></tr>
+        </table>
+    </div>
+</div>
+
+{# BOTÕES DE AÇÃO #}
+<div class="text-center mt-4 no-print mb-5">
+    <button onclick="window.print()" class="btn btn-dark btn-lg shadow px-5"><i class="bi bi-printer"></i> IMPRIMIR TERMO DE GARANTIA</button>
+    <a href="{{ url_for('relatorios.gerenciar_termo_garantia', fechamento_id=fechamento.id) }}" class="btn btn-outline-primary btn-lg px-4 ms-2">EDITAR</a>
+    <a href="{{ url_for('relatorios.relatorio_documentos') }}" class="btn btn-outline-secondary btn-lg px-4 ms-2">VOLTAR</a>
+</div>
+
+<style>
+    .signature-line { width: 80%; margin: auto; border-top: 1px solid #000 !important; opacity: 1; }
+    .certificado-pagina { margin-bottom: 2rem; }
+
+    @media print {
+        @page { size: A4; margin: 1.5cm; }
+        body { background-color: white !important; font-size: 12px !important; color: #000 !important; }
+        .no-print, .sidebar, .navbar, .btn { display: none !important; }
+        .container { border: none !important; box-shadow: none !important; width: 100% !important; max-width: 100% !important; padding: 0 !important; margin: 0 !important; }
+        .quebra-pagina { page-break-before: always; }
+        .certificado-pagina { margin-bottom: 0; }
+    }
+</style>
+{% endblock %}

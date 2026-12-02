@@ -1,0 +1,336 @@
+{% extends 'base.html' %}
+
+{# Linhas de vencimentos/descontos de um lançamento da folha #}
+{% macro linhas_lancamento(p) %}
+    {# SALÁRIO DA QUINZENA #}
+    {% if p.salario_quinzena > 0 %}
+    <tr>
+        <td class="ps-3">
+            <strong class="small">Salário Base (Quinzena)</strong><br>
+            <span class="text-muted" style="font-size: 0.7rem;">Valor base referente ao período trabalhado</span>
+        </td>
+        <td class="text-center text-dark fw-bold small">{{ p.salario_quinzena | moeda }}</td>
+        <td class="text-center text-muted small">---</td>
+    </tr>
+    {% endif %}
+
+    {# COMISSÃO #}
+    {% if p.comissao > 0 %}
+    <tr>
+        <td class="ps-3">
+            <strong class="small">Comissão</strong><br>
+            <span class="text-muted" style="font-size: 0.7rem;">{{ p.comissao_obs or '' }}</span>
+        </td>
+        <td class="text-center text-success fw-bold small">{{ p.comissao | moeda }}</td>
+        <td class="text-center text-muted small">---</td>
+    </tr>
+    {% endif %}
+
+    {# EXTRA #}
+    {% if p.extra > 0 %}
+    <tr>
+        <td class="ps-3">
+            <strong class="small">Extra / Bônus</strong><br>
+            <span class="text-muted" style="font-size: 0.7rem;">{{ p.extra_obs or '' }}</span>
+        </td>
+        <td class="text-center text-success fw-bold small">{{ p.extra | moeda }}</td>
+        <td class="text-center text-muted small">---</td>
+    </tr>
+    {% endif %}
+
+    {# VALE #}
+    {% if p.vale > 0 %}
+    <tr>
+        <td class="ps-3">
+            <strong class="small">Vale / Adiantamento</strong><br>
+            <span class="text-muted" style="font-size: 0.7rem;">{{ p.vale_obs or '' }}</span>
+        </td>
+        <td class="text-center text-muted small">---</td>
+        <td class="text-center text-danger fw-bold small">{{ p.vale | moeda }}</td>
+    </tr>
+    {% endif %}
+
+    {# FALTA #}
+    {% if p.falta > 0 %}
+    <tr>
+        <td class="ps-3">
+            <strong class="small">Faltas / Atrasos</strong><br>
+            <span class="text-muted" style="font-size: 0.7rem;">{{ p.falta_obs or '' }}</span>
+        </td>
+        <td class="text-center text-muted small">---</td>
+        <td class="text-center text-danger fw-bold small">{{ p.falta | moeda }}</td>
+    </tr>
+    {% endif %}
+
+    {# EMPRÉSTIMO (parcela descontada na folha) #}
+    {% if p.emprestimo_desconto and p.emprestimo_desconto > 0 %}
+    <tr>
+        <td class="ps-3">
+            <strong class="small">Desconto de Empréstimo</strong><br>
+            <span class="text-muted" style="font-size: 0.7rem;">
+                {% for fe in p.emprestimos_detalhados %}
+                    {{ fe.emprestimo.descricao or 'Empréstimo' if fe.emprestimo else 'Empréstimo' }}
+                    {% if fe.emprestimo %}- parcelado em {{ fe.emprestimo.parcelas }}x{% endif %}: {{ fe.valor_descontado | moeda }}{{ ';' if not loop.last }}
+                {% else %}
+                    Parcela de empréstimo
+                {% endfor %}
+            </span>
+        </td>
+        <td class="text-center text-muted small">---</td>
+        <td class="text-center text-danger fw-bold small">{{ p.emprestimo_desconto | moeda }}</td>
+    </tr>
+    {% endif %}
+{% endmacro %}
+
+{% block content %}
+{% set meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'] %}
+{% set p = pagamentos[0] %}
+<div class="container bg-white p-4 shadow border rounded print-container text-dark" id="printableArea">
+
+    {# --- CABEÇALHO COMPACTADO: QUADRO INSTITUCIONAL (IGUAL AO DA OS) --- #}
+    <div class="row mb-4 border border-dark rounded-4 p-2 g-0 align-items-center print-header-row">
+        {# LADO ESQUERDO: LOGOTIPO (ALTURA REDUZIDA) #}
+        <div class="col-3 text-start">
+            <img src="{{ url_for('static', filename='img/logotipo_toledo.svg') }}"
+                 alt="Logo"
+                 style="max-height: 75px; width: auto; display: block; margin-left: 0.5cm;">
+        </div>
+
+        {# CENTRO: DADOS INSTITUCIONAIS (ESPAÇAMENTO TIGHT) #}
+        <div class="col-6 text-center lh-sm">
+            <h4 class="fw-bold h6 mb-1" style="white-space: nowrap; overflow: visible;">Retífica Exemplo de Motores LTDA</h4>
+            <p class="mb-1 small fw-bold text-uppercase" style="font-size: 0.75rem;">Diesel - Gasolina - Etanol - GNV</p>
+            <p class="mb-1 small" style="font-size: 0.75rem;"><strong>CNPJ:</strong> 00.000.000/0001-91</p>
+            <p class="mb-0 x-small text-muted" style="font-size: 0.65rem;">Rua Exemplo, 100 - Centro - Cidade/UF</p>
+        </div>
+
+        {# DIREITO: IDENTIFICAÇÃO DO RECIBO (ADAPTADO DA OS) #}
+        <div class="col-3 text-end lh-1 pe-3">
+            {% if mensal %}
+            <h6 class="mb-1 fw-bold text-muted text-uppercase" style="font-size: 0.7rem;">Recibo Mensal</h6>
+            <h3 class="fw-bold text-danger mb-1" style="line-height: 1;">{{ '%02d/%d' % (mes_ref, ano_ref) }}</h3>
+            <p class="mb-0 fw-bold" style="font-size: 0.7rem;">RECIBOS: {% for x in pagamentos %}#{{ x.id }}{{ ', ' if not loop.last }}{% endfor %}</p>
+            {% else %}
+            <h6 class="mb-1 fw-bold text-muted text-uppercase" style="font-size: 0.7rem;">Recibo nº</h6>
+            <h3 class="fw-bold text-danger mb-1" style="line-height: 1;">#{{ p.id }}</h3>
+            <p class="mb-0 fw-bold" style="font-size: 0.7rem;">DATA: {{ p.data_pagamento.strftime('%d/%m/%Y') }}</p>
+            {% endif %}
+        </div>
+    </div>
+    {# --- FIM DO CABEÇALHO --- #}
+
+    {# DADOS DO FUNCIONÁRIO #}
+    <div class="card bg-light border-0 mb-4 rounded-4 border border-dark">
+        <div class="card-body row text-start py-2 g-0">
+            <div class="col-6 border-end border-dark px-3">
+                <h6 class="text-primary fw-bold text-uppercase small mb-1" style="font-size: 0.75rem;">Colaborador</h6>
+                <p class="mb-0 fs-6 text-uppercase"><strong>{{ funcionario.nome }}</strong></p>
+                <p class="text-muted mb-0 small" style="font-size: 0.7rem;">{{ funcionario.cargo or 'Funcionário' }}</p>
+            </div>
+            <div class="col-3 border-end border-dark px-3">
+                {% if mensal %}
+                <h6 class="text-primary fw-bold text-uppercase small mb-1" style="font-size: 0.75rem;">Competência</h6>
+                <p class="mb-0 fw-bold small text-uppercase">{{ meses[mes_ref - 1] }} / {{ ano_ref }}</p>
+                <p class="text-muted mb-0" style="font-size: 0.7rem;">{{ pagamentos | map(attribute='tipo') | join(' + ') }}</p>
+                {% else %}
+                <h6 class="text-primary fw-bold text-uppercase small mb-1" style="font-size: 0.75rem;">Tipo de Lançamento</h6>
+                <p class="mb-0 fw-bold small text-uppercase">{{ p.tipo }}</p>
+                {% endif %}
+            </div>
+            <div class="col-3 text-center d-flex flex-column justify-content-center px-3">
+                <h6 class="text-primary fw-bold text-uppercase small mb-1" style="font-size: 0.75rem;">Status</h6>
+                {% set status_lista = pagamentos | map(attribute='status') | unique | list %}
+                <span class="badge border border-dark text-dark fw-bold px-3 py-1 mx-auto text-uppercase" style="width: max-content;">
+                    {{ status_lista[0] if status_lista | length == 1 else 'Parcialmente pago' }}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    {# DETALHAMENTO FINANCEIRO #}
+    <div class="mb-4 text-start">
+        <h6 class="fw-bold text-uppercase small text-muted mb-2" style="font-size: 0.75rem;">Discriminação dos Valores</h6>
+        <table class="table table-bordered align-middle main-table">
+            <thead class="table-light text-center small fw-bold text-uppercase">
+                <tr>
+                    <th style="width: 50%;">Descrição</th>
+                    <th style="width: 25%;">Vencimentos (Ganhos)</th>
+                    <th style="width: 25%;">Descontos</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for x in pagamentos %}
+                    {% if mensal %}
+                    <tr>
+                        <td colspan="3" class="ps-3 fw-bold small text-uppercase bg-light">
+                            {{ x.tipo }} &middot; Recibo #{{ x.id }} &middot; pago em {{ x.data_pagamento.strftime('%d/%m/%Y') }} &middot; {{ x.status }}
+                        </td>
+                    </tr>
+                    {% endif %}
+                    {{ linhas_lancamento(x) }}
+                {% endfor %}
+
+                {# VERIFICAÇÃO SE ESTÁ TUDO ZERADO #}
+                {% if resumo.ganhos == 0 and resumo.descontos == 0 %}
+                <tr>
+                    <td colspan="3" class="text-center py-4 text-muted small italic">Nenhum detalhamento financeiro registrado.</td>
+                </tr>
+                {% endif %}
+            </tbody>
+            <tfoot class="small fw-bold text-uppercase">
+                <tr class="bg-light">
+                    <td class="ps-3">Totais</td>
+                    <td class="text-center">{{ resumo.ganhos | moeda }}</td>
+                    <td class="text-center">{{ resumo.descontos | moeda }}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+
+    {# LINHA DE RESUMO #}
+    <div class="mb-3 text-start">
+        <h6 class="fw-bold text-uppercase small text-muted mb-2" style="font-size: 0.75rem;">Resumo do Pagamento</h6>
+        <table class="table table-bordered align-middle text-center main-table resumo-table mb-0">
+            <thead class="table-light small fw-bold text-uppercase">
+                <tr>
+                    {% if mensal %}<th>Quinzena</th>{% endif %}
+                    <th>Salário Base</th>
+                    <th>(+) Comissão</th>
+                    <th>(+) Extra</th>
+                    <th>(−) Vale</th>
+                    <th>(−) Falta</th>
+                    <th>(−) Empréstimo</th>
+                    <th>(=) Líquido</th>
+                </tr>
+            </thead>
+            <tbody class="small">
+                {% if mensal %}
+                {% for x in pagamentos %}
+                <tr>
+                    <td class="text-uppercase">{{ x.tipo }}</td>
+                    <td>{{ x.salario_quinzena | moeda }}</td>
+                    <td>{{ x.comissao | moeda }}</td>
+                    <td>{{ x.extra | moeda }}</td>
+                    <td>{{ x.vale | moeda }}</td>
+                    <td>{{ x.falta | moeda }}</td>
+                    <td>{{ (x.emprestimo_desconto or 0) | moeda }}</td>
+                    <td>{{ x.valor_total | moeda }}</td>
+                </tr>
+                {% endfor %}
+                {% endif %}
+                <tr class="{{ 'bg-light' if mensal }}">
+                    {% if mensal %}<td class="text-uppercase fw-bold">Total do Mês</td>{% endif %}
+                    <td class="fw-bold">{{ resumo.salario_quinzena | moeda }}</td>
+                    <td>{{ resumo.comissao | moeda }}</td>
+                    <td>{{ resumo.extra | moeda }}</td>
+                    <td class="{% if resumo.vale > 0 %}text-danger{% endif %}">{{ resumo.vale | moeda }}</td>
+                    <td class="{% if resumo.falta > 0 %}text-danger{% endif %}">{{ resumo.falta | moeda }}</td>
+                    <td class="{% if resumo.emprestimo_desconto > 0 %}text-danger{% endif %}">{{ resumo.emprestimo_desconto | moeda }}</td>
+                    <td class="fw-bold">{{ resumo.liquido | moeda }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    {# TOTALIZADOR #}
+    <div class="row mb-4">
+        <div class="col-12">
+            <table class="table table-bordered border-dark mb-0 w-100">
+                <tr>
+                    <td class="text-center fw-bold text-uppercase p-2 bg-light" style="width: 50%; vertical-align: middle;">Valor Líquido a Receber:</td>
+                    <td class="text-center fw-bold fs-5 bg-light text-dark" style="width: 50%; vertical-align: middle;">{{ resumo.liquido | moeda }}</td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+    {# RODAPÉ COM DADOS BANCÁRIOS E ASSINATURA #}
+    <div class="row mt-4 text-start">
+        <div class="col-6 border-end border-dark">
+            <p class="mb-1 text-muted text-uppercase fw-bold" style="font-size: 0.7rem;">Dados para Pagamento (PIX)</p>
+            <p class="mb-0 fw-bold border border-dark p-1 rounded bg-light text-center small" style="width: 80%;">{{ funcionario.pix or 'Não cadastrado' }}</p>
+        </div>
+        <div class="col-6 text-end align-self-end">
+            <p class="text-muted italic mb-0" style="font-size: 0.65rem;">Documento gerado eletronicamente em {{ hoje.strftime('%d/%m/%Y às %H:%M') }}</p>
+        </div>
+    </div>
+
+    <div class="row mt-5 pt-5 text-center print-footer">
+        <div class="col-6">
+            <hr class="signature-line">
+            <p class="small text-uppercase fw-bold" style="font-size: 0.7rem;">PAGADOR (EMPRESA)</p>
+        </div>
+        <div class="col-6">
+            <hr class="signature-line">
+            <p class="small text-uppercase fw-bold" style="font-size: 0.7rem;">{{ funcionario.nome }}</p>
+        </div>
+    </div>
+</div>
+
+{# BOTÕES DE AÇÃO #}
+<div class="text-center mt-4 no-print mb-5">
+    <button onclick="window.print()" class="btn btn-dark btn-lg shadow px-5">
+        <i class="bi bi-printer"></i> IMPRIMIR RECIBO
+    </button>
+    <a href="{{ url_for('financeiro.listar_folha', funcionario_id=funcionario.id, mes=mes_ref, ano=ano_ref, quinzena='0') if mensal else url_for('financeiro.listar_folha', funcionario_id=funcionario.id) }}" class="btn btn-outline-secondary btn-lg px-4 ms-2">
+        VOLTAR
+    </a>
+</div>
+
+<style>
+    .x-small { font-size: 0.65rem; }
+    .signature-line { width: 80%; margin: auto; border-top: 1px solid #000 !important; opacity: 1; }
+    .main-table { border: 1px solid #000 !important; border-collapse: collapse !important; width: 100% !important; }
+    .main-table th, .main-table td { border: 1px solid #000 !important; padding: 6px; }
+    .rounded-4 { border-radius: 1rem !important; }
+    .resumo-table th { font-size: 0.65rem; white-space: nowrap; }
+
+    @media print {
+        @page { size: auto; margin: 10mm; } /* Centraliza no papel */
+        
+        body { 
+            background-color: white !important; 
+            font-size: 11px !important; 
+            color: #000 !important; 
+            margin: 0 !important; 
+            padding: 0 !important; 
+        }
+
+        /* --- CORREÇÃO DO DESLOCAMENTO --- */
+        /* Retira espaços residuais da sidebar do painel */
+        body, html, main, .main-panel, #main-content, .content-wrapper, .content, .container-fluid {
+            margin-left: 0 !important;
+            padding-left: 0 !important;
+            margin: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+        }
+
+        .no-print, .sidebar, .navbar, .btn-close, .btn, header, footer { display: none !important; }
+        
+        .container { 
+            box-shadow: none !important; 
+            border: none !important; 
+            width: 100% !important; 
+            max-width: 100% !important; 
+            margin: 0 auto !important; 
+            padding: 0 !important; 
+        }
+
+        /* Garantir colunas em modo paisagem/retrato sem quebrar */
+        .row { display: flex !important; flex-wrap: nowrap !important; width: 100% !important; margin: 0 !important; }
+        .print-header-row { align-items: center !important; }
+        .col-2 { width: 16.666% !important; flex: 0 0 16.666% !important; }
+        .col-3 { width: 25% !important; flex: 0 0 25% !important; }
+        .col-6 { width: 50% !important; flex: 0 0 50% !important; }
+        .col-8 { width: 66.666% !important; flex: 0 0 66.666% !important; }
+        .col-12 { width: 100% !important; flex: 0 0 100% !important; }
+        
+        .text-primary, .text-success, .text-danger, .text-warning { color: #000 !important; }
+        .bg-light { background-color: #f8f9fa !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .badge { border: 1px solid #000 !important; color: #000 !important; background: none !important; }
+        img { max-height: 75px !important; }
+        .border-dark { border-color: #000 !important; }
+    }
+</style>
+{% endblock %}

@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-1">
+                    <li class="breadcrumb-item"><a href="{{ url_for('produtos.listar_estoque') }}">Estoque</a></li>
+                    <li class="breadcrumb-item active">Histórico de Movimentações</li>
+                </ol>
+            </nav>
+            <h2 class="fw-bold"><i class="bi bi-clock-history text-primary"></i> Extrato de Movimentações</h2>
+        </div>
+        <a href="{{ url_for('produtos.listar_estoque') }}" class="btn btn-outline-primary fw-bold shadow-sm">
+            <i class="bi bi-arrow-left"></i> VOLTAR AO ESTOQUE
+        </a>
+    </div>
+
+    {# FILTROS DE PESQUISA #}
+    <div class="card shadow-sm border-0 mb-4 bg-light">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('produtos.historico_estoque') }}" class="row g-3 align-items-end">
+                <div class="col-md-5">
+                    <label class="form-label small fw-bold text-muted text-uppercase">Filtrar por Peça/Produto</label>
+                    <select name="produto_id" class="form-select border-primary shadow-sm">
+                        <option value="">-- Todos os Itens --</option>
+                        {% for p in produtos %}
+                        <option value="{{ p.id }}" {% if produto_id_sel == p.id %}selected{% endif %}>
+                            #{{ p.id }} - {{ p.descricao }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-muted text-uppercase">Tipo</label>
+                    <select name="tipo" class="form-select border-primary shadow-sm">
+                        <option value="">Ambos (Entrada/Saída)</option>
+                        <option value="ENTRADA" {% if tipo_sel == 'ENTRADA' %}selected{% endif %}>Apenas Entradas</option>
+                        <option value="SAIDA" {% if tipo_sel == 'SAIDA' %}selected{% endif %}>Apenas Saídas</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary w-100 fw-bold shadow-sm">
+                        <i class="bi bi-funnel"></i> FILTRAR
+                    </button>
+                </div>
+                <div class="col-md-2">
+                    <a href="{{ url_for('produtos.historico_estoque') }}" class="btn btn-outline-secondary w-100 fw-bold shadow-sm">
+                        <i class="bi bi-x-circle"></i> LIMPAR
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {# TABELA DE HISTÓRICO #}
+    <div class="card shadow border-0">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 text-center">
+                    <thead class="table-dark text-uppercase small">
+                        <tr>
+                            <th class="ps-4 text-start">Data / Hora</th>
+                            <th class="text-start">Peça</th>
+                            <th>Tipo</th>
+                            <th>Qtd.</th>
+                            <th class="text-start">Motivo / Justificativa</th>
+                            <th>Usuário</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for mov in movimentacoes %}
+                        <tr>
+                            <td class="ps-4 text-start">
+                                <span class="text-dark fw-bold">{{ mov.data_hora.strftime('%d/%m/%Y') }}</span><br>
+                                <small class="text-muted">{{ mov.data_hora.strftime('%H:%M:%S') }}</small>
+                            </td>
+                            <td class="text-start">
+                                <span class="fw-bold text-dark text-uppercase">{{ mov.produto.descricao }}</span><br>
+                                <small class="text-muted">ID: #{{ mov.produto_id }}</small>
+                            </td>
+                            <td>
+                                {% if mov.tipo == 'ENTRADA' %}
+                                    <span class="badge bg-success-subtle text-success border border-success px-3">
+                                        <i class="bi bi-plus-lg"></i> ENTRADA
+                                    </span>
+                                {% else %}
+                                    <span class="badge bg-danger-subtle text-danger border border-danger px-3">
+                                        <i class="bi bi-dash-lg"></i> SAÍDA
+                                    </span>
+                                {% endif %}
+                            </td>
+                            <td class="fw-bold fs-6">
+                                {{ mov.quantidade|int }} <small>{{ mov.produto.unidade_medida }}</small>
+                            </td>
+                            <td class="text-start small text-uppercase">
+                                {{ mov.motivo or '--' }}
+                            </td>
+                            <td>
+                                <span class="badge bg-light text-dark border fw-normal">
+                                    <i class="bi bi-person"></i> {{ mov.usuario.nome.split(' ')[0] }}
+                                </span>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="6" class="py-5 text-muted">
+                                <i class="bi bi-search fs-1 opacity-25"></i><br>
+                                Nenhuma movimentação encontrada com os filtros aplicados.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .badge { font-size: 0.85rem; }
+    .bg-success-subtle { background-color: #e1f7e9 !important; }
+    .bg-danger-subtle { background-color: #fee7e7 !important; }
+</style>
+{% endblock %}

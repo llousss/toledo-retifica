@@ -1,0 +1,34 @@
+# Ambientes virtuais
+venv/
+env/
+.venv/
+
+# Variáveis de ambiente e segredos
+.env
+.env.*
+!.env.example
+*.env
+credenciais*.json
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Bancos locais, backups e logs
+instance/
+*.sqlite
+*.sqlite3
+*.db
+backups/
+backup*
+*.log
+
+# IDEs e sistema operacional
+.vscode/
+.idea/
+.cursor/
+.DS_Store
+Thumbs.db

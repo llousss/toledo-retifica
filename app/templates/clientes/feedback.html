@@ -1,0 +1,196 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold"><i class="bi bi-telephone-outbound"></i> Feedback de Clientes</h2>
+</div>
+
+<ul class="nav nav-tabs mb-4" id="feedbackTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active fw-bold text-primary" id="posvenda-tab" data-bs-toggle="tab" data-bs-target="#posvenda" type="button" role="tab">
+            <i class="bi bi-clock-history"></i> Retornos & Pós-Venda 
+            {% if pos_venda|length > 0 %}
+            <span class="badge bg-danger ms-1">{{ pos_venda|length }}</span>
+            {% endif %}
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link fw-bold text-secondary" id="inativos-tab" data-bs-toggle="tab" data-bs-target="#inativos" type="button" role="tab">
+            <i class="bi bi-person-dash"></i> Clientes p/ Inativar 
+            {% if inativos|length > 0 %}
+            <span class="badge bg-secondary ms-1">{{ inativos|length }}</span>
+            {% endif %}
+        </button>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link fw-bold text-success" id="contatados-tab" data-bs-toggle="tab" data-bs-target="#contatados" type="button" role="tab">
+            <i class="bi bi-check-all"></i> Já Contatados
+            {% if contatados|length > 0 %}
+            <span class="badge bg-success ms-1">{{ contatados|length }}</span>
+            {% endif %}
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content" id="feedbackTabsContent">
+    <!-- ABA 1: PÓS-VENDA E RETORNO -->
+    <div class="tab-pane fade show active" id="posvenda" role="tabpanel">
+        <div class="card shadow border-0">
+            <div class="card-body p-0">
+                <table class="table table-hover mb-0">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Cliente</th>
+                            <th>Última OS (Status)</th>
+                            <th>Data</th>
+                            <th>Tempo sem OS</th>
+                            <th>Tentativa</th>
+                            <th>Ações de Contato</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in pos_venda %}
+                        <tr>
+                            <td class="align-middle fw-bold">{{ item.cliente.nome }}</td>
+                            <td class="align-middle">
+                                OS #{{ item.ultima_os.id }} 
+                                <span class="badge bg-success ms-1">{{ item.ultima_os.status }}</span>
+                            </td>
+                            <td class="align-middle">
+                                {% if item.ultima_os.data_saida_veiculo %}
+                                    {{ item.ultima_os.data_saida_veiculo.strftime('%d/%m/%Y') }}
+                                {% else %}
+                                    {{ item.ultima_os.data_emissao.strftime('%d/%m/%Y') }}
+                                {% endif %}
+                            </td>
+                            <td class="align-middle text-danger fw-bold">{{ item.dias }} dias</td>
+                            <td class="align-middle">
+                                {% if item.tentativa == 1 %}
+                                <span class="badge bg-primary">1º Contato (Pós-Venda)</span>
+                                {% else %}
+                                <span class="badge bg-warning text-dark">2º Contato (Resgate)</span>
+                                {% endif %}
+                            </td>
+                            <td class="align-middle">
+                                <a href="https://wa.me/55{{ item.cliente.celular | replace(' ', '') | replace('-', '') | replace('(', '') | replace(')', '') }}" target="_blank" class="btn btn-sm btn-success shadow-sm" title="WhatsApp">
+                                    <i class="bi bi-whatsapp"></i>
+                                </a>
+                                <a href="tel:{{ item.cliente.celular }}" class="btn btn-sm btn-info shadow-sm text-white" title="Ligar">
+                                    <i class="bi bi-telephone"></i>
+                                </a>
+                                <form action="{{ url_for('clientes.registrar_contato', id=item.cliente.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Marcar este cliente como contatado?')">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary ms-2 shadow-sm">
+                                        <i class="bi bi-check2-circle"></i> Marcar Contatado
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="6" class="text-center py-4 text-muted">
+                                <i class="bi bi-emoji-smile fs-3 d-block mb-2"></i>
+                                Nenhum cliente pendente de pós-venda no momento.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ABA 2: INATIVAR CLIENTES -->
+    <div class="tab-pane fade" id="inativos" role="tabpanel">
+        <div class="card shadow border-0">
+            <div class="card-body p-0">
+                <table class="table table-hover mb-0">
+                    <thead class="table-secondary">
+                        <tr>
+                            <th>Cliente</th>
+                            <th>Última OS (Status)</th>
+                            <th>Último Contato Realizado</th>
+                            <th>Tempo sem Resposta</th>
+                            <th>Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in inativos %}
+                        <tr>
+                            <td class="align-middle fw-bold text-muted">{{ item.cliente.nome }}</td>
+                            <td class="align-middle text-muted">
+                                OS #{{ item.ultima_os.id }} ({{ item.ultima_os.status }})
+                            </td>
+                            <td class="align-middle text-muted">
+                                {{ item.cliente.data_ultimo_contato.strftime('%d/%m/%Y') }}
+                            </td>
+                            <td class="align-middle text-danger fw-bold">{{ item.dias }} dias</td>
+                            <td class="align-middle">
+                                <form action="{{ url_for('clientes.inativar_feedback', id=item.cliente.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Tem certeza que deseja inativar este cliente? Ele não aparecerá mais nas listas.')">
+                                    <button type="submit" class="btn btn-sm btn-danger shadow-sm">
+                                        <i class="bi bi-person-x"></i> Inativar Cliente
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center py-4 text-muted">
+                                <i class="bi bi-emoji-sunglasses fs-3 d-block mb-2"></i>
+                                Nenhum cliente pendente para inativação.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <!-- ABA 3: CONTATADOS RECENTEMENTE -->
+    <div class="tab-pane fade" id="contatados" role="tabpanel">
+        <div class="card shadow border-0">
+            <div class="card-body p-0">
+                <table class="table table-hover mb-0">
+                    <thead class="table-success">
+                        <tr>
+                            <th>Cliente</th>
+                            <th>Última OS (Status)</th>
+                            <th>Último Contato Realizado</th>
+                            <th>Tentativa</th>
+                            <th>Aguardando Prazo</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in contatados %}
+                        <tr>
+                            <td class="align-middle fw-bold text-muted">{{ item.cliente.nome }}</td>
+                            <td class="align-middle text-muted">
+                                OS #{{ item.ultima_os.id }} ({{ item.ultima_os.status }})
+                            </td>
+                            <td class="align-middle text-muted">
+                                {{ item.cliente.data_ultimo_contato.strftime('%d/%m/%Y') }}
+                            </td>
+                            <td class="align-middle">
+                                {% if item.tentativa == 1 %}
+                                <span class="badge bg-primary">1º Contato Realizado</span>
+                                {% else %}
+                                <span class="badge bg-warning text-dark">2º Contato Realizado</span>
+                                {% endif %}
+                            </td>
+                            <td class="align-middle text-success fw-bold">
+                                {{ item.dias_restantes }} dias restantes
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center py-4 text-muted">
+                                <i class="bi bi-check-circle fs-3 d-block mb-2"></i>
+                                Nenhum cliente na fila de espera no momento.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

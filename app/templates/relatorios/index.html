@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold"><i class="bi bi-graph-up"></i> Central de Relatórios Internos</h2>
+    </div>
+
+    <div class="row g-4">
+        {# MÓDULO 1: DOCUMENTAÇÃO #}
+        <div class="col-md-4">
+            <div class="card h-100 shadow-sm border-0">
+                <div class="card-header bg-primary text-white fw-bold">
+                    <i class="bi bi-file-earmark-pdf"></i> Documentação de OS
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small">Gerenciamento de arquivos: OS em PDF, Boletos e Notas Fiscais anexadas.</p>
+                    <div class="list-group list-group-flush">
+                        <a href="{{ url_for('relatorios.relatorio_documentos') }}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                            <span><i class="bi bi-folder-check me-2 text-primary"></i> OS / Boletos / NF</span>
+                            <i class="bi bi-chevron-right small text-muted"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# MÓDULO 2: FINANCEIRO (FECHAMENTO) #}
+        <div class="col-md-4">
+            <div class="card h-100 shadow-sm border-0">
+                <div class="card-header bg-success text-white fw-bold">
+                    <i class="bi bi-currency-dollar"></i> Financeiro
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small">Relatórios de faturamento, inadimplência e lucros.</p>
+                    <div class="list-group list-group-flush">
+                        <a href="{{ url_for('relatorios.fechamento_financeiro') }}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                            <span><i class="bi bi-calculator me-2 text-success"></i> Fechamento Financeiro</span>
+                            <i class="bi bi-chevron-right small text-muted"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# MÓDULO 3: GASTOS FIXOS (NOVO) #}
+        <div class="col-md-4">
+            <div class="card h-100 shadow-sm border-0">
+                <div class="card-header bg-danger text-white fw-bold">
+                    <i class="bi bi-calendar-check"></i> Custos Operacionais
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small">Gestão de gastos fixos mensais (Aluguel, Luz, Internet, etc).</p>
+                    <div class="list-group list-group-flush">
+                        <a href="{{ url_for('relatorios.listar_gastos_fixos') }}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                            <span><i class="bi bi-cash-stack me-2 text-danger"></i> Tabela de Gastos Fixos</span>
+                            <i class="bi bi-chevron-right small text-muted"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# MÓDULO 4: COMPRAS DE INSUMOS #}
+        <div class="col-md-4">
+            <div class="card h-100 shadow-sm border-0">
+                <div class="card-header bg-warning text-dark fw-bold">
+                    <i class="bi bi-box-seam"></i> Compras de Insumos
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small">Valor gasto por mês com insumos, a partir das contas a pagar e compras de cartão marcadas como insumo.</p>
+                    <div class="list-group list-group-flush">
+                        <a href="{{ url_for('relatorios.listar_insumos') }}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                            <span><i class="bi bi-basket me-2 text-warning"></i> Planilha de Insumos</span>
+                            <i class="bi bi-chevron-right small text-muted"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# MÓDULO 5: FATURAMENTO LÍQUIDO #}
+        <div class="col-md-4">
+            <div class="card h-100 shadow-sm border-0">
+                <div class="card-header bg-success text-white fw-bold">
+                    <i class="bi bi-clipboard-data"></i> Faturamento Líquido
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small">Resultado consolidado mês a mês: lucro estimado das OS menos gastos fixos e insumos.</p>
+                    <div class="list-group list-group-flush">
+                        <a href="{{ url_for('relatorios.faturamento_liquido') }}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                            <span><i class="bi bi-graph-up-arrow me-2 text-success"></i> Planilha de Faturamento Líquido</span>
+                            <i class="bi bi-chevron-right small text-muted"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

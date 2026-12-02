@@ -1,0 +1,25 @@
+{% macro campos_precificacao(item=none) %}
+<div class="col-md-4 campo-custo">
+    <label class="form-label fw-bold">Valor de custo</label>
+    <input type="text" name="valor_custo" class="form-control money" inputmode="decimal"
+           value="{{ item.valor_custo | moeda if item and item.valor_custo is not none else '' }}" placeholder="R$ 0,00" aria-label="Valor de custo">
+</div>
+<div class="col-md-4 campo-custo">
+    <label class="form-label fw-bold">% de venda</label>
+    <div class="input-group">
+        <input type="text" name="percentual_venda" class="form-control" inputmode="decimal"
+               value="{{ (item.percentual_venda | string | replace('.', ',')) if item and item.percentual_venda is not none else '' }}" placeholder="Ex: 70" aria-label="Percentual sobre o custo">
+        <span class="input-group-text">%</span>
+    </div>
+</div>
+<div class="col-md-4 campo-venda">
+    <label class="form-label fw-bold">Valor de venda</label>
+    <input type="text" name="valor_unitario" class="form-control money border-success fw-bold" inputmode="decimal"
+           value="{{ item.valor_unitario | moeda if item else '' }}" placeholder="R$ 0,00" required aria-label="Valor de venda">
+</div>
+<div class="col-12 campo-custo">
+    <p class="small text-muted mb-0">Percentual aplicado sobre o custo: R$ 10,00 + 70% = R$ 17,00.
+        Sem custo conhecido, deixe custo e percentual vazios e informe apenas a venda.</p>
+    <p class="small text-success mb-0 aviso-calculo" aria-live="polite"></p>
+</div>
+{% endmacro %}

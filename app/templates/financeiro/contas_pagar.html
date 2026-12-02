@@ -1,0 +1,679 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+    /* Fundo verde APENAS para contas pagas */
+    .linha-paga td {
+        background-color: #d1e7dd !important;
+    }
+
+    /* Texto em vermelho pastel para Pessoa Física */
+    .texto-fisica td {
+        color: #d85c63 !important;
+        font-weight: 500;
+    }
+
+    .table-hover tbody tr:hover td {
+        filter: brightness(95%);
+    }
+
+    /* Estilos para o campo de identificação da OS */
+    .os-info-field {
+        background-color: #f8f9fa !important;
+        font-weight: bold;
+        color: #495057;
+        font-size: 0.85rem;
+        border: 1px dashed #dee2e6;
+    }
+
+    .os-cancelada-alert {
+        display: none;
+        font-size: 0.85rem;
+    }
+
+    .modal-content {
+        background-color: #ffffff !important;
+        border: none;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    }
+</style>
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold"><i class="bi bi-wallet2"></i> Contas a Pagar</h2>
+        {# O total antigo foi removido daqui para garantir a privacidade #}
+        <button type="button" class="btn btn-danger shadow" data-bs-toggle="modal" data-bs-target="#modalNovaConta">
+            <i class="bi bi-plus-circle"></i> Registrar Despesa
+        </button>
+    </div>
+
+    {# SEÇÃO DE FILTROS #}
+    <div class="card shadow mb-4 bg-light">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('financeiro.listar_contas') }}" class="row g-3 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Data Início</label>
+                    <input type="date" name="data_inicio" class="form-control" value="{{ data_inicio }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Data Fim</label>
+                    <input type="date" name="data_fim" class="form-control" value="{{ data_fim }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Mês</label>
+                    <select name="mes" class="form-select">
+                        <option value="0" {% if mes_sel==0 or not mes_sel %}selected{% endif %}>Todos os Meses</option>
+                        {% for m in range(1, 13) %}
+                        <option value="{{ m }}" {% if mes_sel==m %}selected{% endif %}>
+                            {{
+                            ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'][m-1]
+                            }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label small fw-bold">Ano</label>
+                    <input type="number" name="ano" class="form-control"
+                        value="{{ ano_sel if ano_sel and ano_sel != 0 else '' }}" placeholder="Anos" min="2000"
+                        max="2100" step="1">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Filial</label>
+                    <select name="filial" class="form-select">
+                        <option value="">Todas as Filiais</option>
+                        <option value="toledo" {% if filial_sel=='toledo' %}selected{% endif %}>Toledo</option>
+                        <option value="norte" {% if filial_sel=='norte' %}selected{% endif %}>Unidade Norte</option>
+                        <option value="sul" {% if filial_sel=='sul' %}selected{% endif %}>Unidade Sul</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Situação</label>
+                    <select name="status" class="form-select">
+                        <option value="">Todas as Contas</option>
+                        <option value="pendente" {% if status_sel=='pendente' %}selected{% endif %}>Pendentes</option>
+                        <option value="vencida" {% if status_sel=='vencida' %}selected{% endif %}>Vencidas</option>
+                        <option value="pago" {% if status_sel=='pago' %}selected{% endif %}>Pagas</option>
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary w-100">Filtrar</button>
+                    <a href="{{ url_for('financeiro.listar_contas') }}"
+                        class="btn btn-outline-secondary w-100">Limpar</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {# TABELA DE CONTAS #}
+    <div class="card shadow border-0 mb-4">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Vencimento</th>
+                            <th>Cedente</th>
+                            <th>Tipo (F/J)</th>
+                            <th>Vínculo OS</th>
+                            <th>Filial</th>
+                            <th>Tipo Pgto</th>
+                            <th>Valor</th>
+                            <th>Status</th>
+                            <th class="text-center">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for conta in contas %}
+                        {% set dias_restantes = (conta.data_vencimento - hoje).days %}
+
+                        {% set classe_linha = "" %}
+                        {% if conta.status == 'Pago' %}
+                        {% set classe_linha = classe_linha ~ " linha-paga" %}
+                        {% endif %}
+                        {% if conta.tipo_pessoa == 'Fisica' %}
+                        {% set classe_linha = classe_linha ~ " texto-fisica" %}
+                        {% endif %}
+
+                        <tr class="{{ classe_linha }}">
+                            <td class="align-middle">
+                                {{ conta.data_vencimento.strftime('%d/%m/%Y') }}
+                                {% if conta.status in ['Pendente', 'Boleto Pendente'] %}
+                                <br><small class="fw-bold text-dark" style="font-size: 0.7rem;">
+                                    {% if dias_restantes < 0 %} <span class="text-danger">VENCIDA HÁ {{
+                                        dias_restantes|abs }} DIAS</span>
+                                        {% elif dias_restantes == 0 %}
+                                        <span class="text-warning">VENCE HOJE!</span>
+                                        {% else %}
+                                        Faltam {{ dias_restantes }} dias
+                                        {% endif %}
+                                </small>
+                                {% endif %}
+                            </td>
+                            <td class="align-middle fw-bold">{{ conta.cedente }}</td>
+                            <td class="align-middle">
+                                {% if conta.tipo_pessoa == 'Fisica' %}
+                                <span class="badge bg-danger bg-opacity-75">Física</span>
+                                {% else %}
+                                <span class="badge bg-secondary bg-opacity-50 text-dark border">Jurídica</span>
+                                {% endif %}
+                            </td>
+                            <td class="align-middle">
+                                {% if conta.os_id %}
+                                <span class="badge bg-dark">OS #{{ conta.os_id }}</span>
+                                {% else %}
+                                <span class="text-muted small">-</span>
+                                {% endif %}
+                            </td>
+                            <td class="align-middle">
+                                {% if conta.filial == 'norte' %}<span class="badge bg-info text-dark border">Norte</span>
+                                {% elif conta.filial == 'sul' %}<span class="badge bg-warning text-dark border">Sul</span>
+                                {% else %}<span class="badge bg-primary bg-opacity-75">Toledo</span>{% endif %}
+                            </td>
+                            <td class="align-middle">{{ conta.tipo_pgto }}</td>
+                            <td class="align-middle fw-bold">{{ conta.valor | moeda }}</td>
+                            <td class="align-middle">
+                                {% if conta.status == 'Pago' %}
+                                <span class="badge bg-success">Pago</span>
+                                {% elif dias_restantes < 0 %} <span class="badge bg-danger">VENCIDA</span>
+                                {% elif conta.status == 'Boleto Pendente' %}
+                                <span class="badge border border-warning text-dark bg-light"><i class="bi bi-clock-history"></i> Boleto Pendente</span>
+                                {% else %}
+                                <span class="badge bg-warning text-dark">{{ conta.status }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-center">
+                                <div class="btn-group">
+                                    {% if conta.status == 'Boleto Pendente' %}
+                                    <form action="{{ url_for('financeiro.confirmar_boleto_conta', id=conta.id) }}" method="POST"
+                                        class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-warning" title="Confirmar Chegada do Boleto"><i
+                                                class="bi bi-envelope-paper-fill"></i></button>
+                                    </form>
+                                    {% elif conta.status == 'Pendente' %}
+                                    <form action="{{ url_for('financeiro.pagar_conta', id=conta.id) }}" method="POST"
+                                        class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-success" title="Marcar como Pago"><i
+                                                class="bi bi-check-lg"></i></button>
+                                    </form>
+                                    {% endif %}
+                                    <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal"
+                                        data-bs-target="#modalEditar{{ conta.id }}" title="Editar"><i
+                                            class="bi bi-pencil"></i></button>
+                                    <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal"
+                                        data-bs-target="#modalExcluirConta{{ conta.id }}" title="Excluir"><i
+                                            class="bi bi-trash"></i></button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    {# --- ÁREA DE TOTAIS BLINDADA (Visível apenas para Admin e Gerente) --- #}
+    {% if current_user.role_id in [1, 2] %}
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm" style="background-color: #d85c63; color: white;">
+                <div class="card-body d-flex justify-content-between align-items-center p-4">
+                    <div>
+                        <h6 class="text-uppercase small fw-bold mb-1 opacity-75">Total Pessoa Física</h6>
+                        <h3 class="fw-bold mb-0">{{ total_fisica | moeda }}</h3>
+                    </div>
+                    <i class="bi bi-person-lines-fill fs-1 opacity-50"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm bg-secondary text-white">
+                <div class="card-body d-flex justify-content-between align-items-center p-4">
+                    <div>
+                        <h6 class="text-uppercase small fw-bold mb-1 opacity-75">Total Pessoa Jurídica</h6>
+                        <h3 class="fw-bold mb-0">{{ total_juridica | moeda }}</h3>
+                    </div>
+                    <i class="bi bi-building fs-1 opacity-50"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm bg-dark text-white">
+                <div class="card-body d-flex justify-content-between align-items-center p-4">
+                    <div>
+                        <h6 class="text-uppercase small fw-bold mb-1 opacity-75">Gasto Total no Período</h6>
+                        <h3 class="fw-bold mb-0 text-danger">{{ valor_total | moeda }}</h3>
+                    </div>
+                    <i class="bi bi-cash-stack fs-1 opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+
+{# MODAIS DE EDIÇÃO E EXCLUSÃO #}
+{% for conta in contas %}
+{# MODAL EXCLUIR CONTA #}
+<div class="modal fade" id="modalExcluirConta{{ conta.id }}" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form action="{{ url_for('financeiro.eliminar_conta', id=conta.id) }}" method="POST">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-exclamation-triangle-fill"></i> Excluir Conta</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body bg-white p-4 text-center">
+                    <i class="bi bi-trash3-fill text-danger" style="font-size: 3rem;"></i>
+                    <h5 class="mt-3 mb-1">Tem certeza que deseja excluir esta conta?</h5>
+                    <p class="text-muted fw-bold">{{ conta.cedente }} - {{ conta.valor | moeda }}</p>
+                    
+                    {% if conta.grupo_id %}
+                    <div class="alert alert-warning text-start mt-4 mb-0">
+                        <div class="form-check">
+                            <input class="form-check-input border-warning" type="checkbox" name="excluir_futuras" id="excluirFuturas{{ conta.id }}">
+                            <label class="form-check-label fw-bold text-dark" for="excluirFuturas{{ conta.id }}">
+                                Excluir também todas as parcelas programadas futuras desta conta
+                            </label>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-danger px-4 shadow-sm">Sim, Excluir</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalEditar{{ conta.id }}" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('financeiro.editar_conta', id=conta.id) }}" method="POST">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square"></i> Editar Conta</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-dark">
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold">Cedente</label>
+                        <input type="text" name="cedente" class="form-control" value="{{ conta.cedente }}" required>
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" name="is_fisica" id="isFisicaEdit{{ conta.id }}"
+                            {% if conta.tipo_pessoa=='Fisica' %}checked{% endif %}>
+                        <label class="form-check-label fw-bold text-danger small" for="isFisicaEdit{{ conta.id }}">Conta
+                            de Pessoa Física?</label>
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" name="is_gasto_fixo" id="isGastoFixoEdit{{ conta.id }}"
+                            {% if conta.is_gasto_fixo %}checked{% endif %}>
+                        <label class="form-check-label fw-bold text-dark small" for="isGastoFixoEdit{{ conta.id }}">Esta
+                            conta é um gasto fixo (entra no Custo Operacional)</label>
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" name="is_insumo" id="isInsumoEdit{{ conta.id }}"
+                            {% if conta.is_insumo %}checked{% endif %}>
+                        <label class="form-check-label fw-bold text-dark small" for="isInsumoEdit{{ conta.id }}">Esta
+                            conta é compra de insumo (entra no relatório de Insumos)</label>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Status da Conta</label>
+                        <select name="status" class="form-select">
+                            <option value="Pendente" {% if conta.status == 'Pendente' %}selected{% endif %}>Pendente</option>
+                            <option value="Boleto Pendente" {% if conta.status == 'Boleto Pendente' %}selected{% endif %}>Boleto Pendente</option>
+                            <option value="Pago" {% if conta.status == 'Pago' %}selected{% endif %}>Pago</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-primary">Vínculo com OS (Nº)</label>
+                        <div class="input-group">
+                            <input type="number" name="os_id" id="os_id_edit{{ conta.id }}"
+                                class="form-control input-os-edit-loader" value="{{ conta.os_id or '' }}"
+                                data-conta-id="{{ conta.id }}" data-os-id="{{ conta.os_id or '' }}"
+                                placeholder="Ex: 150"
+                                onblur="verificarStatusOS(this.value, 'alert_os_edit{{ conta.id }}', 'info_os_edit{{ conta.id }}')">
+                            <button class="btn btn-outline-secondary" type="button"
+                                onclick="abrirBuscaOS('os_id_edit{{ conta.id }}')">
+                                <i class="bi bi-search"></i>
+                            </button>
+                        </div>
+                        <input type="text" id="info_os_edit{{ conta.id }}" class="form-control os-info-field mt-2"
+                            readonly placeholder="Dados da OS...">
+                        <div id="alert_os_edit{{ conta.id }}" class="alert alert-danger mt-2 py-1 os-cancelada-alert">
+                            <i class="bi bi-exclamation-triangle-fill"></i> <strong>Atenção:</strong> OS CANCELADA!
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-4 mb-3">
+                            <label class="form-label small fw-bold">Vencimento</label>
+                            <input type="date" name="vencimento" class="form-control"
+                                value="{{ conta.data_vencimento }}" required>
+                        </div>
+                        <div class="col-4 mb-3">
+                            <label class="form-label small fw-bold">Filial</label>
+                            <select name="filial" class="form-select">
+                                <option value="toledo" {% if conta.filial=='toledo' or not conta.filial %}selected{%
+                                    endif %}>Toledo</option>
+                                <option value="norte" {% if conta.filial=='norte' %}selected{% endif %}>Unidade Norte</option>
+                                <option value="sul" {% if conta.filial=='sul' %}selected{% endif %}>Unidade Sul</option>
+                            </select>
+                        </div>
+                        <div class="col-4 mb-3">
+                            <label class="form-label small fw-bold">Tipo Pgto</label>
+                            <select name="tipo_pgto" class="form-select">
+                                {% for t in ['Pix', 'Dinheiro', 'Boleto', 'Cheque', 'Cartão de Crédito', 'Cartão de
+                                Débito'] %}
+                                <option value="{{ t }}" {% if conta.tipo_pgto==t %}selected{% endif %}>{{ t }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Valor</label>
+                        <input type="text" name="valor" class="form-control money" value="{{ conta.valor | moeda }}"
+                            required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Observações</label>
+                        <textarea name="observacoes" class="form-control" rows="2"
+                            placeholder="Detalhes opcionais...">{{ conta.observacoes or '' }}</textarea>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary px-4">Atualizar Dados</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+{# MODAL NOVA CONTA #}
+<div class="modal fade" id="modalNovaConta" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('financeiro.nova_conta') }}" method="POST">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title fw-bold">Nova Despesa</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-dark">
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold">Cedente / Fornecedor</label>
+                        <input type="text" name="cedente" class="form-control" required>
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" name="is_fisica" id="isFisicaNova">
+                        <label class="form-check-label fw-bold text-danger small" for="isFisicaNova">Conta de Pessoa
+                            Física?</label>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-primary">Vincular a uma OS (Nº)</label>
+                        <div class="input-group">
+                            <input type="number" name="os_id" id="os_id_nova" class="form-control"
+                                placeholder="Número da OS (opcional)"
+                                onblur="verificarStatusOS(this.value, 'alert_os_nova', 'info_os_nova')">
+                            <button class="btn btn-outline-secondary" type="button"
+                                onclick="abrirBuscaOS('os_id_nova')">
+                                <i class="bi bi-search"></i>
+                            </button>
+                        </div>
+                        <input type="text" id="info_os_nova" class="form-control os-info-field mt-2" readonly>
+                        <div id="alert_os_nova" class="alert alert-danger mt-2 py-1 os-cancelada-alert">
+                            <i class="bi bi-exclamation-triangle-fill"></i> <strong>Atenção:</strong> OS CANCELADA!
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-4 mb-3">
+                            <label class="form-label small fw-bold">Vencimento</label>
+                            <input type="date" name="vencimento" class="form-control" required>
+                        </div>
+                        <div class="col-4 mb-3">
+                            <label class="form-label small fw-bold">Filial</label>
+                            <select name="filial" class="form-select">
+                                <option value="toledo">Toledo</option>
+                                <option value="norte">Unidade Norte</option>
+                                <option value="sul">Unidade Sul</option>
+                            </select>
+                        </div>
+                        <div class="col-4 mb-3">
+                            <label class="form-label small fw-bold">Tipo Pgto</label>
+                            <select name="tipo_pgto" class="form-select">
+                                <option value="Pix">Pix</option>
+                                <option value="Dinheiro">Dinheiro</option>
+                                <option value="Boleto">Boleto</option>
+                                <option value="Cheque">Cheque</option>
+                                <option value="Cartão de Crédito">Cartão de Crédito</option>
+                                <option value="Cartão de Débito">Cartão de Débito</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Valor (R$)</label>
+                        <input type="text" name="valor" class="form-control money" value="R$ 0,00" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Observações</label>
+                        <textarea name="observacoes" class="form-control" rows="2"
+                            placeholder="Detalhes opcionais..."></textarea>
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="boletoPendenteNova" name="is_boleto_pendente">
+                        <label class="form-check-label fw-bold text-muted small" for="boletoPendenteNova">Boleto ainda não chegou (Boleto Pendente)</label>
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="gastoFixoNova" name="is_gasto_fixo">
+                        <label class="form-check-label fw-bold text-dark small" for="gastoFixoNova">Esta conta é um gasto fixo (entra no Custo Operacional)</label>
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="insumoNova" name="is_insumo">
+                        <label class="form-check-label fw-bold text-dark small" for="insumoNova">Esta conta é compra de insumo (entra no relatório de Insumos)</label>
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="checkProgramar" name="programar_conta">
+                        <label class="form-check-label fw-bold" for="checkProgramar">Programar Conta
+                            (Recorrente)</label>
+                    </div>
+                    <div id="camposProgramar" style="display: none;" class="p-3 border rounded bg-light mb-3">
+                        <label class="form-label small fw-bold">Tipo de Recorrência</label>
+                        <select name="tipo_recorrencia" id="tipoRecorrencia" class="form-select mb-2">
+                            <option value="fixa">Conta Fixa (Mensal)</option>
+                            <option value="parcelada">Parcelada</option>
+                        </select>
+                        <div id="divQuantidadeMeses" style="display: none;">
+                            <label class="form-label small fw-bold">Quantidade de Meses</label>
+                            <input type="number" name="quantidade_meses" id="quantidadeMeses" class="form-control"
+                                min="2">
+                            
+                            <div class="form-check form-switch mt-3">
+                                <input class="form-check-input" type="checkbox" id="isDatasManuais" name="is_datas_manuais">
+                                <label class="form-check-label fw-bold text-primary small" for="isDatasManuais">Informar datas manualmente</label>
+                            </div>
+                            <div id="containerDatasManuais" class="mt-3 row g-2"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-danger w-100">Salvar Conta a Pagar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{# MODAL DE BUSCA DE OS #}
+<div class="modal fade" id="modalBuscaOS" tabindex="-1" style="z-index: 1070;">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content shadow-lg">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title fw-bold"><i class="bi bi-search"></i> Pesquisar Ordem de Serviço</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-dark">
+                <div class="input-group mb-3">
+                    <input type="text" id="inputPesquisaOS" class="form-control"
+                        placeholder="Nº da OS ou Nome do Cliente..." onkeyup="if(event.key === 'Enter') pesquisarOS()">
+                    <button class="btn btn-primary" type="button" onclick="pesquisarOS()">Pesquisar</button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover table-sm">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Nº OS</th>
+                                <th>Cliente</th>
+                                <th>Data</th>
+                                <th>Valor Geral</th>
+                                <th class="text-center">Ação</th>
+                            </tr>
+                        </thead>
+                        <tbody id="resultadoBuscaOS">
+                            <tr>
+                                <td colspan="5" class="text-center text-muted py-4">Aguardando pesquisa...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let inputAlvoOS = null;
+
+    function verificarStatusOS(osId, idAlerta, idInfo) {
+        const alertaDiv = document.getElementById(idAlerta);
+        const infoInput = document.getElementById(idInfo);
+
+        if (!osId) {
+            if (alertaDiv) alertaDiv.style.display = 'none';
+            if (infoInput) infoInput.value = '';
+            return;
+        }
+
+        fetch(`/os/api/status/${osId}`)
+            .then(res => res.json())
+            .then(data => {
+                if (data.erro) {
+                    if (infoInput) infoInput.value = "⚠️ OS NÃO ENCONTRADA";
+                    if (alertaDiv) alertaDiv.style.display = 'none';
+                } else {
+                    if (infoInput) infoInput.value = data.descricao;
+                    if (alertaDiv) alertaDiv.style.display = (data.status === 'Cancelada') ? 'block' : 'none';
+                }
+            })
+            .catch(() => {
+                if (infoInput) infoInput.value = "";
+                if (alertaDiv) alertaDiv.style.display = 'none';
+            });
+    }
+
+    function abrirBuscaOS(idInput) {
+        inputAlvoOS = document.getElementById(idInput);
+        document.getElementById('resultadoBuscaOS').innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Inicie a busca acima...</td></tr>';
+        document.getElementById('inputPesquisaOS').value = '';
+        new bootstrap.Modal(document.getElementById('modalBuscaOS')).show();
+    }
+
+    function pesquisarOS() {
+        const termo = document.getElementById('inputPesquisaOS').value;
+        const tabela = document.getElementById('resultadoBuscaOS');
+        if (termo.length < 1) return;
+
+        tabela.innerHTML = '<tr><td colspan="5" class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div> Buscando...</td></tr>';
+
+        fetch(`/os/api/buscar?q=${termo}`)
+            .then(res => res.json())
+            .then(dados => {
+                tabela.innerHTML = '';
+                if (dados.length === 0) {
+                    tabela.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Nenhuma OS encontrada.</td></tr>';
+                    return;
+                }
+                dados.forEach(o => {
+                    const tr = document.createElement('tr');
+                    tr.className = "align-middle";
+                    tr.innerHTML = `
+                        <td class="fw-bold">#${o.id}</td>
+                        <td>${o.cliente}</td>
+                        <td>${o.data}</td>
+                        <td class="text-primary fw-bold">${o.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-sm btn-success" onclick="selecionarOS(${o.id})">Selecionar</button>
+                        </td>`;
+                    tabela.appendChild(tr);
+                });
+            });
+    }
+
+    function selecionarOS(id) {
+        if (inputAlvoOS) {
+            inputAlvoOS.value = id;
+            const sufixo = inputAlvoOS.id === 'os_id_nova' ? 'nova' : 'edit' + inputAlvoOS.id.replace('os_id_edit', '');
+            verificarStatusOS(id, 'alert_os_' + sufixo, 'info_os_' + sufixo);
+        }
+        bootstrap.Modal.getInstance(document.getElementById('modalBuscaOS')).hide();
+    }
+
+    function formatarMoeda(input) {
+        let v = input.value.replace(/\D/g, "");
+        v = (v / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        input.value = v;
+    }
+
+    document.addEventListener('input', e => { if (e.target.classList.contains('money')) formatarMoeda(e.target); });
+
+    const checkProgramar = document.getElementById('checkProgramar');
+    if (checkProgramar) {
+        checkProgramar.addEventListener('change', function () {
+            document.getElementById('camposProgramar').style.display = this.checked ? 'block' : 'none';
+        });
+    }
+
+    document.getElementById('tipoRecorrencia')?.addEventListener('change', function () {
+        document.getElementById('divQuantidadeMeses').style.display = this.value === 'parcelada' ? 'block' : 'none';
+        renderizarCamposDeData();
+    });
+
+    const isDatasManuais = document.getElementById('isDatasManuais');
+    const quantidadeMeses = document.getElementById('quantidadeMeses');
+    const containerDatasManuais = document.getElementById('containerDatasManuais');
+
+    function renderizarCamposDeData() {
+        if (!isDatasManuais || !quantidadeMeses || !containerDatasManuais) return;
+        
+        containerDatasManuais.innerHTML = '';
+        if (isDatasManuais.checked && document.getElementById('tipoRecorrencia').value === 'parcelada') {
+            const qtd = parseInt(quantidadeMeses.value) || 0;
+            for (let i = 0; i < qtd; i++) {
+                const col = document.createElement('div');
+                col.className = 'col-6 col-md-4';
+                col.innerHTML = `
+                    <label class="form-label small fw-bold text-muted">Data Parc. ${i + 1}</label>
+                    <input type="date" name="datas_manuais[]" class="form-control form-control-sm" required>
+                `;
+                containerDatasManuais.appendChild(col);
+            }
+        }
+    }
+
+    if (isDatasManuais) isDatasManuais.addEventListener('change', renderizarCamposDeData);
+    if (quantidadeMeses) quantidadeMeses.addEventListener('input', renderizarCamposDeData);
+
+    document.addEventListener("DOMContentLoaded", function () {
+        document.querySelectorAll('.input-os-edit-loader').forEach(function (input) {
+            const osId = input.getAttribute('data-os-id');
+            const contaId = input.getAttribute('data-conta-id');
+            if (osId) {
+                verificarStatusOS(osId, 'alert_os_edit' + contaId, 'info_os_edit' + contaId);
+            }
+        });
+    });
+</script>
+{% endblock %}

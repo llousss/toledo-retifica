@@ -1,0 +1,240 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 bg-primary text-white d-flex justify-content-between align-items-center">
+            <h5 class="m-0 fw-bold">
+                <i class="bi bi-person-plus"></i> 
+                {% if cliente %} Editar Cliente {% else %} Cadastro de Cliente {% endif %}
+            </h5>
+            <span class="badge bg-light text-primary border">Toledo System v1.3</span>
+        </div>
+        <div class="card-body">
+            {% if cliente and cliente.pendencias_cadastro %}
+            <div class="alert alert-warning">Cadastro pendente: {{ cliente.pendencias_cadastro|join(', ') }}.</div>
+            {% endif %}
+            <form method="POST" action="{% if cliente %}{{ url_for('clientes.editar', id=cliente.id) }}{% else %}{{ url_for('clientes.novo') }}{% endif %}">
+                
+                <div class="row mb-4 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">Tipo de Pessoa <span class="text-danger">*</span></label>
+                        <div class="btn-group w-100" role="group">
+                            <input type="radio" class="btn-check" name="tipo_pessoa" id="pessoaFisica" value="Fisica" 
+                                 {% if not cliente or cliente.tipo_pessoa == 'Fisica' %}checked{% endif %} onclick="alternarTipo('Fisica', true)">
+                            <label class="btn btn-outline-primary" for="pessoaFisica">Pessoa Física</label>
+
+                            <input type="radio" class="btn-check" name="tipo_pessoa" id="pessoaJuridica" value="Juridica" 
+                                 {% if cliente and cliente.tipo_pessoa == 'Juridica' %}checked{% endif %} onclick="alternarTipo('Juridica', true)">
+                            <label class="btn btn-outline-primary" for="pessoaJuridica">Pessoa Jurídica</label>
+                        </div>
+                    </div>
+
+                    <div class="col-md-4 offset-md-4 text-end">
+                        <label class="form-label fw-bold d-block">Status do Cadastro</label>
+                        <div class="form-check form-switch d-inline-block pt-2">
+                            <input class="form-check-input" type="checkbox" name="ativo" id="statusAtivo" 
+                                   {% if not cliente or cliente.ativo %}checked{% endif %} style="transform: scale(1.3); cursor: pointer;">
+                            <label class="form-check-label fw-bold ms-2" for="statusAtivo" id="labelStatus">
+                                {% if not cliente or cliente.ativo %} <span class="text-success text-uppercase">Ativo</span> {% else %} <span class="text-danger text-uppercase">Inativo</span> {% endif %}
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label id="label_nome" class="form-label fw-bold">Nome Completo <span class="text-danger">*</span></label>
+                        <input type="text" name="nome" class="form-control" value="{{ cliente.nome if cliente else '' }}" required>
+                    </div>
+                    <div id="div_fantasia" class="col-md-6 {% if not cliente or cliente.tipo_pessoa == 'Fisica' %}d-none{% endif %}">
+                        <label class="form-label fw-bold">Nome Fantasia <span class="text-danger">*</span></label>
+                        <input type="text" name="nome_fantasia" id="nome_fantasia" class="form-control" value="{{ cliente.nome_fantasia if cliente else '' }}" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label id="label_doc1" class="form-label fw-bold">CPF/CNPJ <span class="text-danger">*</span></label>
+                        <input type="text" name="rg_cnpj" id="doc_principal" class="form-control" value="{{ cliente.rg_cnpj if cliente else '' }}" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label id="label_doc2" class="form-label fw-bold">RG/IE <span class="text-danger">*</span></label>
+                        <input type="text" name="cpf_ie" id="doc_secundario" class="form-control" value="{{ cliente.cpf_ie if cliente else '' }}" required>
+                    </div>
+                </div>
+
+                <hr>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">E-mail <span class="text-danger">*</span></label>
+                        <input type="email" name="email" class="form-control" value="{{ cliente.email if cliente else '' }}" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">Celular (WhatsApp) <span class="text-danger">*</span></label>
+                        <input type="text" name="celular" id="tel_celular" class="form-control" value="{{ cliente.celular if cliente else '' }}" maxlength="15" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">Telefone Fixo <span class="text-danger">*</span></label>
+                        <input type="text" name="telefone" id="tel_fixo" class="form-control" value="{{ cliente.telefone if cliente else '' }}" maxlength="14" required>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-2">
+                        <label class="form-label fw-bold">CEP <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <input type="text" name="cep" id="cep" class="form-control" value="{{ cliente.cep if cliente else '' }}" maxlength="9" onblur="buscarEndereco()" required>
+                        </div>
+                        <small id="cep_status" class="text-muted"></small>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold">Endereço <span class="text-danger">*</span></label>
+                        <input type="text" name="endereco" id="endereco" class="form-control" value="{{ cliente.endereco if cliente else '' }}" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-bold">Bairro <span class="text-danger">*</span></label>
+                        <input type="text" name="bairro" id="bairro" class="form-control" value="{{ cliente.bairro if cliente else '' }}" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold">Cidade <span class="text-danger">*</span></label>
+                        <input type="text" name="cidade" id="cidade" class="form-control" value="{{ cliente.cidade if cliente else '' }}" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-bold">Estado (UF) <span class="text-danger">*</span></label>
+                        <input type="text" name="estado" id="estado" class="form-control" maxlength="2" value="{{ cliente.estado if cliente else '' }}" required>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between border-top pt-4">
+                    <a href="{{ url_for('clientes.listar') }}" class="btn btn-outline-secondary px-4">Cancelar</a>
+                    <button type="submit" class="btn btn-primary btn-lg px-5 shadow">Salvar Cliente</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    const inputDoc = document.getElementById('doc_principal');
+    const inputDocSecundario = document.getElementById('doc_secundario');
+    const inputFantasia = document.getElementById('nome_fantasia');
+    const statusSwitch = document.getElementById('statusAtivo');
+    const labelStatus = document.getElementById('labelStatus');
+
+    statusSwitch.addEventListener('change', function() {
+        if (this.checked) {
+            labelStatus.innerHTML = '<span class="text-success text-uppercase">Ativo</span>';
+        } else {
+            labelStatus.innerHTML = '<span class="text-danger text-uppercase">Inativo</span>';
+        }
+    });
+
+    inputDoc.addEventListener('input', (e) => {
+        let v = e.target.value.replace(/\D/g, "");
+        const tipo = document.querySelector('input[name="tipo_pessoa"]:checked').value;
+        if (tipo === 'Fisica') {
+            v = v.slice(0, 11);
+            v = v.replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+        } else {
+            v = v.slice(0, 14);
+            v = v.replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d{1,2})$/, "$1-$2");
+        }
+        e.target.value = v;
+    });
+
+    inputDocSecundario.addEventListener('input', (e) => {
+        let v = e.target.value.toUpperCase();
+        const tipo = document.querySelector('input[name="tipo_pessoa"]:checked').value;
+        if (tipo === 'Fisica') {
+            v = v.replace(/\D/g, "").slice(0, 9);
+            v = v.replace(/(\d{2})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+        } else {
+            v = v.replace(/[^a-zA-Z0-9]/g, "").slice(0, 14);
+        }
+        e.target.value = v;
+    });
+
+    const tratarTelefone = (input) => {
+        if(!input) return;
+        input.addEventListener('input', (e) => {
+            let v = e.target.value.replace(/\D/g, "");
+            v = v.replace(/^(\d{2})(\d)/g, "($1) $2");
+            v = v.length > 13 ? v.replace(/(\d{5})(\d)/, "$1-$2") : v.replace(/(\d{4})(\d)/, "$1-$2");
+            e.target.value = v;
+        });
+    };
+    tratarTelefone(document.getElementById('tel_celular'));
+    tratarTelefone(document.getElementById('tel_fixo'));
+
+    document.getElementById('cep').addEventListener('input', (e) => {
+        let v = e.target.value.replace(/\D/g, "");
+        e.target.value = v.replace(/^(\d{5})(\d)/, "$1-$2");
+    });
+
+    function buscarEndereco() {
+        const cep = document.getElementById('cep').value.replace(/\D/g, '');
+        const status = document.getElementById('cep_status');
+        if (cep.length === 8) {
+            status.innerHTML = '<i class="bi bi-hourglass-split"></i> Buscando...';
+            status.className = "text-info small";
+            fetch(`https://viacep.com.br/ws/${cep}/json/`)
+                .then(res => res.json())
+                .then(data => {
+                    if (!data.erro) {
+                        document.getElementById('endereco').value = data.logradouro.toUpperCase();
+                        document.getElementById('bairro').value = data.bairro.toUpperCase();
+                        document.getElementById('cidade').value = data.localidade.toUpperCase();
+                        document.getElementById('estado').value = data.uf.toUpperCase();
+                        status.innerHTML = '<i class="bi bi-check-circle"></i> Localizado!';
+                        status.className = "text-success small";
+                    } else {
+                        status.innerText = "CEP não encontrado.";
+                        status.className = "text-danger small";
+                    }
+                })
+                .catch(() => {
+                    status.innerText = "Erro ao buscar endereço.";
+                    status.className = "text-danger small";
+                });
+        }
+    }
+
+    function alternarTipo(tipo, limpar = false) {
+        const isFisica = tipo === 'Fisica';
+        document.getElementById('label_nome').innerText = isFisica ? 'Nome Completo *' : 'Razão Social *';
+        document.getElementById('label_doc1').innerText = isFisica ? 'CPF *' : 'CNPJ *';
+        document.getElementById('label_doc2').innerText = isFisica ? 'RG *' : 'Inscrição Estadual *';
+        
+        inputDoc.maxLength = isFisica ? 14 : 18;
+        inputDocSecundario.maxLength = isFisica ? 12 : 14;
+        
+        const divFantasia = document.getElementById('div_fantasia');
+        if (isFisica) {
+            divFantasia.classList.add('d-none');
+            inputFantasia.removeAttribute('required');
+            // Como no DB o campo é obrigatório, se for PF, definiremos o Nome Fantasia igual ao Nome no backend ou via JS.
+            // Para evitar erro de validação do navegador em campo oculto:
+            inputFantasia.value = "PF"; 
+        } else {
+            divFantasia.classList.remove('d-none');
+            inputFantasia.setAttribute('required', 'required');
+            if (limpar) inputFantasia.value = '';
+        }
+        
+        if (limpar) {
+            inputDoc.value = '';
+            inputDocSecundario.value = '';
+        }
+    }
+
+    document.addEventListener("DOMContentLoaded", function() {
+        const radioChecked = document.querySelector('input[name="tipo_pessoa"]:checked');
+        if(radioChecked) alternarTipo(radioChecked.value, false);
+
+        inputDoc.dispatchEvent(new Event('input'));
+        inputDocSecundario.dispatchEvent(new Event('input'));
+        document.getElementById('tel_celular').dispatchEvent(new Event('input'));
+        document.getElementById('tel_fixo').dispatchEvent(new Event('input'));
+        document.getElementById('cep').dispatchEvent(new Event('input'));
+    });
+</script>
+{% endblock %}

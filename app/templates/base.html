@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Retífica Toledo</title>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <style>
+        body { background-color: #f8f9fa; }
+        
+        /* Sidebar Fixa */
+        .sidebar { 
+            width: 250px; 
+            height: 100vh; 
+            background: #212529; 
+            color: white; 
+            position: fixed; 
+            top: 0;
+            left: 0;
+            z-index: 1000;
+            overflow-y: auto; 
+            transition: all 0.3s; 
+        }
+        
+        /* Seletores específicos para os links da lista (ul) */
+        .sidebar ul a { 
+            color: rgba(255,255,255,.6); 
+            text-decoration: none; 
+            padding: 12px 20px; 
+            display: block; 
+            border-left: 4px solid transparent; 
+            transition: 0.2s;
+        }
+
+        .sidebar ul a:hover { 
+            background: #2c3136; 
+            color: rgba(255,255,255,.9); 
+        }
+
+        /* Destaque sutil para o módulo ativo */
+        .sidebar ul a.active { 
+            background: #343a40; 
+            color: #ffffff; 
+            border-left: 4px solid #707070; 
+            font-weight: 500;
+        }
+        
+        .content { 
+            width: 100%; 
+            padding: 20px; 
+            margin-left: 250px; 
+        }
+
+        @media (max-width: 768px) {
+            .sidebar { width: 70px; }
+            .sidebar h4, .sidebar span, .sidebar small { display: none; }
+            .content { margin-left: 70px; }
+        }
+
+        .dropdown-divider { border-top: 1px solid rgba(255,255,255,.1); margin: 10px 0; }
+    </style>
+</head>
+<body>
+    <div class="d-flex">
+        <nav class="sidebar">
+            <a href="{{ url_for('os.listar_os') }}" class="text-white text-decoration-none border-0">
+                <h4 class="p-3 mb-0 fw-bold">TOLEDO</h4>
+            </a>
+            <ul class="list-unstyled mt-3">
+                
+                {% if current_user.tem_permissao('dashboard') %}
+                <li><a href="{{ url_for('admin.dashboard') }}"><i class="bi bi-speedometer2"></i> <span>Dashboard</span></a></li>
+                {% endif %}
+
+                {% if current_user.tem_permissao('os') %}
+                <li><a href="{{ url_for('os.listar_os') }}"><i class="bi bi-file-earmark-text"></i> <span>Ordens de Serviço</span></a></li>
+                {% endif %}
+
+                {# FINANCEIRO COM CHAVES ESPECÍFICAS #}
+                {% if current_user.tem_permissao('contas_pagar') %}
+                <li><a href="{{ url_for('financeiro.listar_contas') }}"><i class="bi bi-wallet2"></i> <span>Contas a Pagar</span></a></li>
+                {% endif %}
+                
+                {% if current_user.tem_permissao('recebiveis') %}
+                <li><a href="{{ url_for('financeiro.listar_recebiveis') }}"><i class="bi bi-bank"></i> <span>Recebíveis</span></a></li>
+                {% endif %}
+                
+                {% if current_user.tem_permissao('cartoes') %}
+                <li><a href="{{ url_for('financeiro.listar_cartoes') }}"><i class="bi bi-credit-card"></i> <span>Cartões de Crédito</span></a></li>
+                {% endif %}
+
+                {% if current_user.tem_permissao('clientes') %}
+                <li><a href="{{ url_for('clientes.listar') }}"><i class="bi bi-people"></i> <span>Clientes</span></a></li>
+                {% endif %}
+                
+                {% if current_user.tem_permissao('feedback_clientes') %}
+                <li><a href="{{ url_for('clientes.feedback') }}"><i class="bi bi-telephone-outbound"></i> <span>Feedback de Clientes</span></a></li>
+                {% endif %}
+                
+                {# PRODUTOS E ESTOQUE AGRUPADOS #}
+                {% if current_user.tem_permissao('produtos') %}
+                <li><a href="{{ url_for('produtos.listar') }}"><i class="bi bi-tags"></i> <span>Catálogo de Peças</span></a></li>
+                <li><a href="{{ url_for('produtos.listar_estoque') }}"><i class="bi bi-box-seam"></i> <span>Controle de Estoque</span></a></li>
+                {% endif %}
+                
+                {% if current_user.tem_permissao('combustiveis') %}
+                <li><a href="{{ url_for('combustiveis.listar') }}"><i class="bi bi-fuel-pump"></i> <span>Combustíveis</span></a></li>
+                {% endif %}
+
+                {# RH E FOLHA DE PAGAMENTO AGRUPADOS #}
+                {% if current_user.tem_permissao('rh') %}
+                <li><a href="{{ url_for('financeiro.listar_folha') }}"><i class="bi bi-person-badge"></i> <span>Folha / Quinzenas</span></a></li>
+                <li><a href="{{ url_for('rh.listar') }}"><i class="bi bi-people-fill"></i> <span>Funcionários</span></a></li>
+                {% endif %}
+
+                {% if current_user.tem_permissao('relatorios') %}
+                <li><a href="{{ url_for('relatorios.index') }}"><i class="bi bi-graph-up"></i> <span>Relatórios</span></a></li>
+                {% endif %}
+                
+                {# ÁREA RESTRITA A ADMINS #}
+                {% if current_user.role_id in [1, 2] %}
+                <li><hr class="dropdown-divider"></li>
+                <li><a href="{{ url_for('admin.listar_usuarios') }}"><i class="bi bi-person-gear"></i> <span>Usuários</span></a></li>
+                <li><a href="{{ url_for('admin.gerenciar_permissoes') }}"><i class="bi bi-shield-lock"></i> <span>Configurar Módulos</span></a></li>
+                {% endif %}
+                
+                <li><hr class="dropdown-divider"></li>
+                <li><a href="{{ url_for('auth.logout') }}" class="text-danger"><i class="bi bi-box-arrow-right"></i> <span>Sair</span></a></li>
+            </ul>
+        </nav>
+
+        <div class="content">
+            <nav class="navbar navbar-light bg-white mb-4 shadow-sm rounded">
+                <div class="container-fluid">
+                    <span class="navbar-brand mb-0 h1">Sistema Retífica Toledo</span>
+                    <div class="d-flex align-items-center">
+                        <span class="text-muted me-3 small">Olá, <strong>{{ current_user.nome }}</strong></span>
+                        <span class="badge bg-light text-dark border">{{ current_user.role.nome }}</span>
+                    </div>
+                </div>
+            </nav>
+            
+            {% with messages = get_flashed_messages(with_categories=true) %}
+              {% if messages %}
+                {% for category, message in messages %}
+                  <div class="alert alert-{{ category if category != 'message' else 'info' }} alert-dismissible fade show shadow-sm border-start border-4">
+                      {{ message }}
+                      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                  </div>
+                {% endfor %}
+              {% endif %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.7.0.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        $(document).ready(function() {
+            const currentPath = window.location.pathname;
+            $('.sidebar ul a').each(function() {
+                const href = $(this).attr('href');
+                if (href && currentPath === href) {
+                    $(this).addClass('active');
+                }
+            });
+        });
+
+        // Injeta CSRF de forma INTELIGENTE: apenas em requisições locais
+        (function() {
+            const tokenMeta = document.querySelector('meta[name="csrf-token"]');
+            const csrfToken = tokenMeta ? tokenMeta.getAttribute('content') : '';
+            if (!csrfToken) return;
+
+            // Injeta nos formulários tradicionais
+            document.querySelectorAll('form[method="POST"], form[method="post"]').forEach((form) => {
+                if (!form.querySelector('input[name="csrf_token"]')) {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'csrf_token';
+                    input.value = csrfToken;
+                    form.appendChild(input);
+                }
+            });
+
+            // Injeta nas requisições fetch (Apenas para URLs do próprio sistema)
+            const originalFetch = window.fetch;
+            window.fetch = function(resource, options = {}) {
+                const opts = { ...options };
+                opts.headers = new Headers(opts.headers || {});
+                
+                // Determina a URL que está a ser chamada
+                let url = "";
+                if (typeof resource === 'string') {
+                    url = resource;
+                } else if (resource instanceof Request) {
+                    url = resource.url;
+                }
+
+                // Verifica se é uma chamada interna (começa com '/' ou com o domínio do sistema)
+                // Se for para o ViaCEP (https://viacep...), ele ignora este bloco e não envia o CSRF
+                if (url.startsWith('/') || url.startsWith(window.location.origin)) {
+                    if (!opts.headers.has('X-CSRFToken')) {
+                        opts.headers.set('X-CSRFToken', csrfToken);
+                    }
+                }
+                
+                return originalFetch(resource, opts);
+            };
+        })();
+    </script>
+    <style>dialog::backdrop { background: rgba(0,0,0,0.5); }</style>
+    <script src="{{ url_for('static', filename='js/duplicidade.js') }}"></script>
+</body>
+</html>

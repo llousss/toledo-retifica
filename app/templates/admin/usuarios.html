@@ -1,0 +1,320 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold"><i class="bi bi-people-fill"></i> Gerenciar Colaboradores</h2>
+        <button class="btn btn-primary shadow" data-bs-toggle="modal" data-bs-target="#modalNovoUsuario">
+            <i class="bi bi-person-plus"></i> Novo Colaborador
+        </button>
+    </div>
+
+    {# BLOCO DE BUSCA PADRONIZADO #}
+    <div class="card shadow-sm border-0 mb-4 bg-light">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('admin.listar_usuarios') }}" class="row g-3 align-items-end">
+                <div class="col-md-8">
+                    <label class="form-label small fw-bold text-uppercase text-muted">Pesquisar por ID, Nome ou E-mail</label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-white border-primary"><i class="bi bi-search text-primary"></i></span>
+                        <input type="text" name="busca" class="form-control border-primary" placeholder="Digite a sua pesquisa..." value="{{ busca_sel if busca_sel else '' }}">
+                    </div>
+                </div>
+                <div class="col-md-4 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary w-100 fw-bold">Pesquisar</button>
+                    <a href="{{ url_for('admin.listar_usuarios') }}" class="btn btn-outline-secondary w-100 fw-bold">Limpar</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow border-0">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table id="tabela-usuarios" class="table table-hover mb-0">
+                    <thead class="table-dark">
+                        <tr>
+                            <th style="width: 80px;">ID</th>
+                            <th>Nome / Nível</th>
+                            <th>E-mail</th>
+                            <th>Módulos Liberados</th>
+                            <th>Status</th>
+                            <th class="text-center no-export">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for user in usuarios %}
+                        <tr class="align-middle">
+                            <td class="text-muted fw-bold">#{{ user.id }}</td>
+                            <td class="fw-bold">
+                                {{ user.nome }} <br> 
+                                <span class="badge bg-light text-dark border small">{{ user.role.nome }}</span>
+                            </td>
+                            <td>{{ user.email }}</td>
+                            <td>
+                                {% if user.role_id in [1, 2] %}
+                                    <span class="badge bg-success mb-1"><i class="bi bi-star-fill"></i> Acesso Total (Admin)</span>
+                                {% else %}
+                                    {% for m in user.modulos_diretos %}
+                                        <span class="badge bg-info text-dark mb-1">{{ m.nome }}</span>
+                                    {% else %}
+                                        <span class="text-muted small">Nenhum acesso</span>
+                                    {% endfor %}
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if user.ativo %}
+                                <span class="badge bg-success">Ativo</span>
+                                {% else %}
+                                <span class="badge bg-danger">Inativo</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-center">
+                                <button type="button" class="btn btn-sm btn-outline-primary" 
+                                        data-id="{{ user.id }}"
+                                        data-nome="{{ user.nome }}"
+                                        data-email="{{ user.email }}"
+                                        data-role="{{ user.role_id }}"
+                                        data-ativo="{{ 'true' if user.ativo else 'false' }}"
+                                        data-modulos='{{ user.modulos_diretos|map(attribute="id")|list|tojson }}'
+                                        onclick="abrirModalEditarUsuario(this)">
+                                    <i class="bi bi-pencil"></i> Editar
+                                </button>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="6" class="text-center py-4 text-muted">
+                                Nenhum utilizador encontrado para esta pesquisa.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# MODAL NOVO USUÁRIO #}
+<div class="modal fade" id="modalNovoUsuario" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form action="{{ url_for('admin.novo_usuario') }}" method="POST">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold">Cadastrar Novo Colaborador</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-dark">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label small fw-bold">Nome Completo</label>
+                            <input type="text" name="nome" class="form-control" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label small fw-bold">E-mail (Login)</label>
+                            <input type="email" name="email" class="form-control" required>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label small fw-bold">Senha Inicial</label>
+                            <input type="password" name="senha" class="form-control" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label small fw-bold">Nível de Acesso Global</label>
+                            <select name="role_id" class="form-select" required>
+                                <option value="" disabled selected>Selecione o nível...</option>
+                                {% for role in roles %}
+                                    <option value="{{ role.id }}">
+                                        {% if role.nome == 'Master' %} Administrador Master (Total)
+                                        {% elif role.nome == 'Admin' %} Administrador (Sistema)
+                                        {% else %} Colaborador Padrão (Requer Permissões) {% endif %}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <hr>
+                    <div class="row">
+                        <div class="col-12 mb-3">
+                            <label class="fw-bold text-info border-bottom w-100 pb-1 mb-3 small">Permissões de Acesso (Ligar / Desligar Módulos)</label>
+                            <p class="text-muted small mb-2"><i class="bi bi-info-circle"></i> Se o nível de acesso acima for "Administrador", todos os módulos já estarão liberados automaticamente.</p>
+                            
+                            <div class="mb-3">
+                                <label class="small fw-bold me-2 text-muted">Replicar permissões de outro usuário:</label>
+                                <select class="form-select form-select-sm w-auto d-inline-block" onchange="replicarPermissoes(this.value, 'check-modulo-novo')">
+                                    <option value="">-- Não replicar --</option>
+                                    {% for u in usuarios %}
+                                    <option value="{{ u.modulos_diretos | map(attribute='id') | list | tojson | forceescape }}">{{ u.nome }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="row bg-light p-3 border rounded">
+                                {% for m in modulos %}
+                                <div class="col-md-6 mb-2">
+                                    <div class="form-check form-switch border-bottom pb-2">
+                                        <input class="form-check-input check-modulo-novo" type="checkbox" name="modulos[]" value="{{ m.id }}" id="new_m{{ m.id }}" style="cursor: pointer; transform: scale(1.2); margin-top: 0.2rem;">
+                                        <label class="form-check-label fw-bold ms-2 text-dark" for="new_m{{ m.id }}" style="cursor: pointer;">{{ m.nome }}</label>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary w-100 fw-bold">Salvar Colaborador</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{# MODAL ÚNICO DE EDIÇÃO #}
+<div class="modal fade" id="modalEditarUsuario" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content text-dark">
+            <form id="formEditarUsuario" method="POST">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title fw-bold" id="tituloEditarUsuario"><i class="bi bi-pencil-square"></i> Editar Colaborador</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label small fw-bold">Nome Completo</label>
+                            <input type="text" name="nome" id="edit_user_nome" class="form-control" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label small fw-bold">E-mail</label>
+                            <input type="email" name="email" id="edit_user_email" class="form-control" required>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label small fw-bold text-danger">Resetar Senha (Opcional)</label>
+                            <input type="password" name="senha" class="form-control mb-1" placeholder="Em branco para manter a atual">
+                            <div class="form-check mt-1">
+                                <input class="form-check-input" type="checkbox" name="forcar_troca" id="edit_forcar_troca" value="1" checked>
+                                <label class="form-check-label small text-muted" style="font-size: 0.8rem;" for="edit_forcar_troca">
+                                    Exigir nova senha no próximo login
+                                </label>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label small fw-bold">Nível de Acesso Global</label>
+                            <select name="role_id" id="edit_user_role" class="form-select" required>
+                                {% for role in roles %}
+                                <option value="{{ role.id }}">
+                                    {% if role.nome == 'Master' %}Administrador Master{% elif role.nome == 'Admin' %}Administrador{% else %}Colaborador Padrão (Requer Permissões){% endif %}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-check form-switch mb-3 bg-light p-3 rounded border">
+                        <input class="form-check-input ms-0 me-2" type="checkbox" name="ativo" id="edit_user_ativo" style="transform: scale(1.3); cursor: pointer;">
+                        <label class="form-check-label fw-bold small text-success ms-2" for="edit_user_ativo">Conta Ativa (Acesso Liberado no Sistema)</label>
+                    </div>
+
+                    <hr>
+                    <div class="row">
+                        <div class="col-12 mb-3">
+                            <label class="fw-bold text-info border-bottom w-100 pb-1 mb-3 small">Permissões de Acesso (Ligar / Desligar Módulos)</label>
+                            <div class="mb-3">
+                                <label class="small fw-bold me-2 text-muted">Replicar permissões de outro usuário:</label>
+                                <select class="form-select form-select-sm w-auto d-inline-block" onchange="replicarPermissoes(this.value, 'check-modulo-edit')">
+                                    <option value="">-- Não replicar --</option>
+                                    {% for u in usuarios %}
+                                    <option value="{{ u.modulos_diretos | map(attribute='id') | list | tojson | forceescape }}">{{ u.nome }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="row bg-light p-3 border rounded">
+                                {% for m in modulos %}
+                                <div class="col-md-6 mb-2">
+                                    <div class="form-check form-switch border-bottom pb-2">
+                                        <input class="form-check-input check-modulo-edit" type="checkbox" name="modulos[]" value="{{ m.id }}" id="edit_m{{ m.id }}" style="cursor: pointer; transform: scale(1.2); margin-top: 0.2rem;">
+                                        <label class="form-check-label fw-bold ms-2 text-dark" for="edit_m{{ m.id }}" style="cursor: pointer;">{{ m.nome }}</label>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary w-100 fw-bold">Atualizar Dados e Permissões</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
+<script src="https://code.jquery.com/jquery-3.7.0.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+
+<script>
+$(document).ready(function() {
+    var table = $('#tabela-usuarios').DataTable({
+        language: { url: '//cdn.datatables.net/plug-ins/1.13.6/i18n/pt-BR.json' },
+        dom: 'rtip', // Desativa a barra de pesquisa padrão do DataTables, mantendo apenas paginação e tabela
+        pageLength: 15,
+        order: [[0, 'desc']]
+    });
+});
+
+function abrirModalEditarUsuario(button) {
+    const id = button.getAttribute('data-id');
+    const nome = button.getAttribute('data-nome');
+    const email = button.getAttribute('data-email');
+    const role = button.getAttribute('data-role');
+    const ativo = button.getAttribute('data-ativo') === 'true';
+    
+    let modulosAtivos = [];
+    try {
+        modulosAtivos = JSON.parse(button.getAttribute('data-modulos') || '[]');
+    } catch (e) {
+        console.error('Erro ao ler permissões:', e);
+    }
+
+    const form = document.getElementById('formEditarUsuario');
+    form.action = `/admin/usuarios/editar/${id}`;
+    
+    document.getElementById('tituloEditarUsuario').innerHTML = `<i class="bi bi-pencil-square"></i> Editar ID #${id}: ${nome}`;
+    document.getElementById('edit_user_nome').value = nome;
+    document.getElementById('edit_user_email').value = email;
+    document.getElementById('edit_user_role').value = role;
+    document.getElementById('edit_user_ativo').checked = ativo;
+
+    document.querySelectorAll('.check-modulo-edit').forEach(function(checkbox) {
+        const moduloId = parseInt(checkbox.value);
+        checkbox.checked = modulosAtivos.includes(moduloId);
+    });
+
+    new bootstrap.Modal(document.getElementById('modalEditarUsuario')).show();
+}
+
+function replicarPermissoes(jsonArrayStr, checkboxClass) {
+    if (!jsonArrayStr) return;
+    try {
+        const modulosAtivos = JSON.parse(jsonArrayStr);
+        document.querySelectorAll('.' + checkboxClass).forEach(function(checkbox) {
+            const moduloId = parseInt(checkbox.value);
+            checkbox.checked = modulosAtivos.includes(moduloId);
+        });
+    } catch(e) {
+        console.error('Erro ao replicar permissões', e);
+    }
+}
+</script>
+
+<style>
+    .badge { min-width: 80px; }
+</style>
+{% endblock %}

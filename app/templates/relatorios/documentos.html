@@ -1,0 +1,238 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold mb-0"><i class="bi bi-folder-check"></i> Documentação: OS / Boletos / NF</h2>
+        <div class="d-flex gap-2">
+            <span class="badge bg-primary p-2 shadow-sm d-flex align-items-center">Apenas OS Finalizadas</span>
+        </div>
+    </div>
+
+    {# BLOCO DE FILTROS #}
+    <div class="card shadow-sm border-0 mb-4 bg-light">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('relatorios.relatorio_documentos') }}" class="row g-3 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Mês</label>
+                    <select name="mes" class="form-select">
+                        <option value="">Todos</option>
+                        {% for i in range(1, 13) %}
+                        <option value="{{ i }}" {% if mes_sel|string == i|string %}selected{% endif %}>
+                            {{ ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'][i-1] }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Ano</label>
+                    <select name="ano" class="form-select">
+                        <option value="">Todos</option>
+                        {% for ano in anos_disponiveis %}
+                        <option value="{{ ano }}" {% if ano_sel|string == ano|string %}selected{% endif %}>{{ ano }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Cliente</label>
+                    <input type="text" name="cliente" class="form-control" placeholder="Nome do cliente..." value="{{ cliente_sel or '' }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Nº OS</label>
+                    <input type="number" name="os_id" class="form-control" placeholder="Ex: 123" value="{{ os_id_sel or '' }}">
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary w-100 fw-bold shadow-sm">
+                        <i class="bi bi-filter"></i> FILTRAR
+                    </button>
+                    <a href="{{ url_for('relatorios.relatorio_documentos') }}" class="btn btn-outline-secondary w-100 fw-bold shadow-sm">LIMPAR</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {# TABELA DE DOCUMENTOS #}
+    <div class="card shadow border-0" style="min-height: 300px;">
+        <div class="card-body p-0">
+            <div class="table-responsive-xl">
+                <table class="table table-hover align-middle text-center mb-0">
+                    <thead class="table-dark text-uppercase small">
+                        <tr>
+                            <th style="width: 80px;">OS</th>
+                            <th class="text-start">Cliente / Veículo</th>
+                            <th>OS (Sistema)</th>
+                            <th>Termo de Garantia</th>
+                            <th>Boletos (PDF)</th>
+                            <th>Nota Fiscal (PDF)</th>
+                            <th>Relação de Peças (PDF)</th>
+                            <th>Downloads</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in dados %}
+                        <tr>
+                            <td class="fw-bold">#{{ item.os_id }}</td>
+                            <td class="text-start">
+                                <div class="fw-bold text-dark">{{ item.ordem.cliente.nome }}</div>
+                                <div class="text-muted small text-uppercase">{{ item.ordem.veiculo_motor or 'N/D' }}</div>
+                            </td>
+                            
+                            <td>
+                                <a href="{{ url_for('os.visualizar_os', id=item.os_id) }}" target="_blank" class="btn btn-sm btn-outline-primary shadow-sm">
+                                    <i class="bi bi-file-earmark-pdf"></i> Ver OS
+                                </a>
+                            </td>
+
+                            <td>
+                                <a href="{{ url_for('relatorios.gerenciar_termo_garantia', fechamento_id=item.id) }}" class="btn btn-sm {{ 'btn-outline-success' if item.ordem.termo_garantia else 'btn-outline-dark' }} shadow-sm">
+                                    <i class="bi bi-shield-check {{ 'text-success' if item.ordem.termo_garantia else '' }}"></i>
+                                    {{ 'Editar Termo' if item.ordem.termo_garantia else 'Gerar Termo' }}
+                                </a>
+                            </td>
+
+                            <td>
+                                <div class="d-flex flex-wrap gap-1 justify-content-center align-items-center">
+                                    {% set boletos = item.arquivo_boleto.split('|') if item.arquivo_boleto else [] %}
+                                    {% for b in boletos %}
+                                        <div class="badge bg-success bg-opacity-10 text-success border border-success d-flex align-items-center p-1 shadow-sm">
+                                            <a href="{{ url_for('relatorios.baixar_documento', filename=b) }}" target="_blank" class="text-success text-decoration-none me-1 px-1">
+                                                <i class="bi bi-file-earmark-pdf"></i> PDF {{ loop.index }}
+                                            </a>
+                                            <form action="{{ url_for('relatorios.excluir_documento', id=item.id, tipo='boleto', filename=b) }}" method="POST" class="m-0 p-0 d-flex align-items-center" onsubmit="return confirm('Excluir este boleto?')">
+                                                <button type="submit" class="btn btn-link btn-sm text-danger p-0 m-0 border-0 text-decoration-none ms-1" style="line-height: 1;"><i class="bi bi-x-circle-fill"></i></button>
+                                            </form>
+                                        </div>
+                                    {% endfor %}
+                                    <button class="btn btn-sm btn-light border text-primary rounded-circle shadow-sm d-flex align-items-center justify-content-center" style="width: 26px; height: 26px; padding: 0;" data-bs-toggle="modal" data-bs-target="#modalUpload{{ item.id }}boleto" title="Adicionar Boleto">
+                                        <i class="bi bi-plus-lg"></i>
+                                    </button>
+                                </div>
+                            </td>
+
+                            <td>
+                                <div class="d-flex flex-wrap gap-1 justify-content-center align-items-center">
+                                    {% set nfs = item.arquivo_nf.split('|') if item.arquivo_nf else [] %}
+                                    {% for n in nfs %}
+                                        <div class="badge bg-info bg-opacity-10 text-info border border-info d-flex align-items-center p-1 shadow-sm">
+                                            <a href="{{ url_for('relatorios.baixar_documento', filename=n) }}" target="_blank" class="text-info text-decoration-none me-1 px-1">
+                                                <i class="bi bi-file-earmark-pdf"></i> PDF {{ loop.index }}
+                                            </a>
+                                            <form action="{{ url_for('relatorios.excluir_documento', id=item.id, tipo='nf', filename=n) }}" method="POST" class="m-0 p-0 d-flex align-items-center" onsubmit="return confirm('Excluir esta Nota Fiscal?')">
+                                                <button type="submit" class="btn btn-link btn-sm text-danger p-0 m-0 border-0 text-decoration-none ms-1" style="line-height: 1;"><i class="bi bi-x-circle-fill"></i></button>
+                                            </form>
+                                        </div>
+                                    {% endfor %}
+                                    <button class="btn btn-sm btn-light border text-primary rounded-circle shadow-sm d-flex align-items-center justify-content-center" style="width: 26px; height: 26px; padding: 0;" data-bs-toggle="modal" data-bs-target="#modalUpload{{ item.id }}nf" title="Adicionar Nota Fiscal">
+                                        <i class="bi bi-plus-lg"></i>
+                                    </button>
+                                </div>
+                            </td>
+
+                            <td>
+                                <div class="d-flex flex-wrap gap-1 justify-content-center align-items-center">
+                                    {% set relacoes_pecas = item.arquivo_relacao_pecas.split('|') if item.arquivo_relacao_pecas else [] %}
+                                    {% for rp in relacoes_pecas %}
+                                        <div class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning d-flex align-items-center p-1 shadow-sm">
+                                            <a href="{{ url_for('relatorios.baixar_documento', filename=rp) }}" target="_blank" class="text-warning-emphasis text-decoration-none me-1 px-1">
+                                                <i class="bi bi-file-earmark-pdf"></i> PDF {{ loop.index }}
+                                            </a>
+                                            <form action="{{ url_for('relatorios.excluir_documento', id=item.id, tipo='relacao_pecas', filename=rp) }}" method="POST" class="m-0 p-0 d-flex align-items-center" onsubmit="return confirm('Excluir esta Relação de Peças?')">
+                                                <button type="submit" class="btn btn-link btn-sm text-danger p-0 m-0 border-0 text-decoration-none ms-1" style="line-height: 1;"><i class="bi bi-x-circle-fill"></i></button>
+                                            </form>
+                                        </div>
+                                    {% endfor %}
+                                    <button class="btn btn-sm btn-light border text-primary rounded-circle shadow-sm d-flex align-items-center justify-content-center" style="width: 26px; height: 26px; padding: 0;" data-bs-toggle="modal" data-bs-target="#modalUpload{{ item.id }}relacao_pecas" title="Adicionar Relação de Peças">
+                                        <i class="bi bi-plus-lg"></i>
+                                    </button>
+                                </div>
+                            </td>
+
+                            <td>
+                                <div class="dropdown">
+                                    <button class="btn btn-sm btn-dark dropdown-toggle px-3 shadow-sm" type="button" data-bs-toggle="dropdown">
+                                        <i class="bi bi-download"></i> Baixar
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-end shadow">
+                                        <li><h6 class="dropdown-header">Opções de Download:</h6></li>
+                                        <li>
+                                            <a class="dropdown-item fw-bold text-primary py-2" href="{{ url_for('relatorios.baixar_zip_documentos', id=item.id) }}">
+                                                <i class="bi bi-file-earmark-zip me-2"></i> Baixar Tudo (ZIP)
+                                            </a>
+                                        </li>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li><h6 class="dropdown-header">Arquivos Individuais:</h6></li>
+                                        <li><a class="dropdown-item" href="{{ url_for('os.visualizar_os', id=item.os_id) }}" target="_blank"><i class="bi bi-file-text me-2"></i> Ordem de Serviço</a></li>
+                                        {% if item.ordem.termo_garantia %}
+                                        <li><a class="dropdown-item" href="{{ url_for('relatorios.imprimir_termo_garantia', fechamento_id=item.id) }}" target="_blank"><i class="bi bi-shield-check me-2 text-success"></i> Termo de Garantia</a></li>
+                                        {% endif %}
+                                        {% set boletos = item.arquivo_boleto.split('|') if item.arquivo_boleto else [] %}
+                                        {% for b in boletos %}
+                                        <li><a class="dropdown-item" href="{{ url_for('relatorios.baixar_documento', filename=b) }}" download><i class="bi bi-bank me-2 text-success"></i> Boleto PDF {{ loop.index }}</a></li>
+                                        {% endfor %}
+                                        {% set nfs = item.arquivo_nf.split('|') if item.arquivo_nf else [] %}
+                                        {% for n in nfs %}
+                                        <li><a class="dropdown-item" href="{{ url_for('relatorios.baixar_documento', filename=n) }}" download><i class="bi bi-receipt me-2 text-info"></i> Nota Fiscal PDF {{ loop.index }}</a></li>
+                                        {% endfor %}
+                                        {% set relacoes_pecas = item.arquivo_relacao_pecas.split('|') if item.arquivo_relacao_pecas else [] %}
+                                        {% for rp in relacoes_pecas %}
+                                        <li><a class="dropdown-item" href="{{ url_for('relatorios.baixar_documento', filename=rp) }}" download><i class="bi bi-list-ul me-2 text-warning-emphasis"></i> Relação de Peças PDF {{ loop.index }}</a></li>
+                                        {% endfor %}
+                                    </ul>
+                                </div>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="8" class="py-5 text-muted bg-light">
+                                <i class="bi bi-info-circle fs-2"></i><br>
+                                Nenhuma documentação encontrada para os filtros aplicados.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# GERAÇÃO DOS MODAIS FORA DA TABELA PARA EVITAR ERROS DE DESIGN #}
+{% set rotulos_tipo = {'boleto': 'Boleto', 'nf': 'Nota Fiscal', 'relacao_pecas': 'Relação de Peças'} %}
+{% for item in dados %}
+    {% for tipo_modal in ['boleto', 'nf', 'relacao_pecas'] %}
+    <div class="modal fade" id="modalUpload{{ item.id }}{{ tipo_modal }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <form action="{{ url_for('relatorios.upload_documento', fechamento_id=item.id, tipo=tipo_modal) }}" method="POST" enctype="multipart/form-data">
+                    <div class="modal-header bg-dark text-white">
+                        <h5 class="modal-title fw-bold">
+                            <i class="bi bi-file-earmark-arrow-up"></i>
+                            Anexar {{ rotulos_tipo[tipo_modal] }}
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body p-4 bg-white">
+                        <div class="mb-3 text-center">
+                            <h6 class="fw-bold mb-1">OS #{{ item.os_id }}</h6>
+                            <p class="text-muted small">Cliente: {{ item.ordem.cliente.nome }}</p>
+                        </div>
+                        <div class="bg-light p-3 rounded border mb-3">
+                            <label class="form-label fw-bold small mb-2">Selecione os arquivos (Apenas PDF):</label>
+                            <input type="file" name="arquivo" class="form-control" accept=".pdf" multiple required>
+                        </div>
+                        <p class="text-danger small mb-0 text-center">
+                            <i class="bi bi-info-circle"></i> Você pode selecionar vários arquivos de uma vez.
+                        </p>
+                    </div>
+                    <div class="modal-footer bg-light border-top">
+                        <button type="button" class="btn btn-secondary px-4 fw-bold shadow-sm" data-bs-dismiss="modal">CANCELAR</button>
+                        <button type="submit" class="btn btn-primary px-4 fw-bold shadow-sm">EFETUAR UPLOAD</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+{% endfor %}
+
+{% endblock %}

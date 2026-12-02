@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold"><i class="bi bi-people-fill"></i> Cadastro de Funcionários</h2>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalFunc">Novo Funcionário</button>
+    </div>
+
+    <div class="card shadow border-0">
+        <table class="table table-hover mb-0">
+            <thead class="table-dark">
+                <tr>
+                    <th>Nome</th>
+                    <th>Cargo</th>
+                    <th>Salário Base</th>
+                    <th>PIX (Chave)</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in funcionarios %}
+                <tr>
+                    <td><strong>{{ f.nome }}</strong></td>
+                    <td>{{ f.cargo }}</td>
+                    <td>{{ f.salario_base | moeda }}</td>
+                    <td><code class="text-primary">{{ f.pix or '-' }}</code></td>
+                    <td><span class="badge bg-success">Ativo</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="modalFunc" tabindex="-1">
+    <div class="modal-dialog">
+        <form action="{{ url_for('financeiro.novo_funcionario') }}" method="POST" class="modal-content">
+            <div class="modal-header"><h5>Cadastrar Funcionário</h5></div>
+            <div class="modal-body">
+                <div class="mb-3"><label>Nome</label><input type="text" name="nome" class="form-control" required></div>
+                <div class="mb-3"><label>Cargo</label><input type="text" name="cargo" class="form-control"></div>
+                <div class="mb-3"><label>Chave PIX</label><input type="text" name="pix" class="form-control" placeholder="CPF, E-mail ou Telefone"></div>
+                <div class="mb-3"><label>Salário Base</label><input type="text" name="salario_base" class="form-control money" value="R$ 0,00"></div>
+            </div>
+            <div class="modal-footer"><button type="submit" class="btn btn-primary">Salvar</button></div>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,298 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery.mask/1.14.16/jquery.mask.min.js"></script>
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold"><i class="bi bi-people-fill"></i> Gestão de Colaboradores (RH)</h2>
+        <button class="btn btn-primary shadow" data-bs-toggle="modal" data-bs-target="#modalNovoFunc">
+            <i class="bi bi-person-plus-fill"></i> Novo Funcionário
+        </button>
+    </div>
+
+    {# TABELA DE FUNCIONÁRIOS #}
+    <div class="card shadow border-0">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle text-center mb-0">
+                    <thead class="table-dark text-uppercase small">
+                        <tr>
+                            <th title="Posição na lista em ordem alfabética">Nº</th>
+                            <th class="text-start">Nome</th>
+                            <th>CPF/CNPJ</th>
+                            <th>PIX</th>
+                            <th>CEP</th>
+                            <th>Contato Urgência</th>
+                            <th>Admissão</th>
+                            <th>Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for f in funcionarios %}
+                        <tr class="{% if not f.ativo %}table-light text-muted opacity-50{% endif %}">
+                            <td>{{ loop.index }}</td>
+                            <td class="text-start ps-3">
+                                <strong>{{ f.nome }}</strong><br>
+                                <small class="text-muted">{{ f.cargo or '---' }}</small>
+                            </td>
+                            <td>{{ f.cpf_cnpj | formata_doc if f.cpf_cnpj else '---' }}</td>
+                            <td><code class="small">{{ f.pix or '---' }}</code></td>
+                            <td>{{ f.cep or '---' }}</td>
+                            <td class="small">
+                                {{ f.contato_urgencia or '---' }}
+                                {% if f.contato_urgencia_2 %}<br><span class="text-muted">{{ f.contato_urgencia_2 }}</span>{% endif %}
+                            </td>
+                            <td>{{ f.data_admissao.strftime('%d/%m/%Y') if f.data_admissao else '---' }}</td>
+                            <td>
+                                <div class="btn-group">
+                                    {% if f.ativo %}
+                                    <form action="{{ url_for('rh.alternar_status', id=f.id) }}" method="POST" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-outline-warning" title="Desativar Funcionário">
+                                            <i class="bi bi-person-x-fill"></i>
+                                        </button>
+                                    </form>
+                                    {% else %}
+                                    <form action="{{ url_for('rh.alternar_status', id=f.id) }}" method="POST" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-success" title="Ativar Funcionário">
+                                            <i class="bi bi-person-check-fill"></i>
+                                        </button>
+                                    </form>
+                                    {% endif %}
+
+                                    <button class="btn btn-sm btn-outline-primary" title="Editar" data-bs-toggle="modal" data-bs-target="#modalEditarFunc{{ f.id }}">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    
+                                    <form action="{{ url_for('rh.excluir', id=f.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Excluir permanentemente?')">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# --- MODAL NOVO FUNCIONÁRIO --- #}
+<div class="modal fade" id="modalNovoFunc" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg text-dark">
+        <form action="{{ url_for('rh.novo') }}" method="POST" class="modal-content shadow-lg border-0">
+            <div class="modal-header bg-primary text-white border-0">
+                <h5 class="modal-title fw-bold">Cadastrar Novo Funcionário</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4 bg-white text-start">
+                <p class="small text-muted mb-3">Campos com <span class="text-danger">*</span> são obrigatórios.</p>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">NOME <span class="text-danger">*</span></label>
+                        <input type="text" name="nome" class="form-control" required placeholder="Nome completo">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">PIX <span class="text-danger">*</span></label>
+                        <input type="text" name="pix" class="form-control" required placeholder="Chave PIX">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small" >CPF/CNPJ <span class="text-danger">*</span></label>
+                        <input type="text" name="cpf_cnpj" class="form-control mask-cpf-cnpj" required placeholder="000.000.000-00">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold small">CEP <span class="text-danger">*</span></label>
+                        <input type="text" name="cep" class="form-control mask-cep input-cep" required placeholder="00000-000">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small">ENDEREÇO <span class="text-danger">*</span></label>
+                        <input type="text" name="endereco" class="form-control input-endereco" required placeholder="Rua, Bairro, Cidade...">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold small">NÚMERO <span class="text-danger">*</span></label>
+                        <input type="text" name="numero" class="form-control" required placeholder="Nº">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-primary">CONTATO DE URGÊNCIA <span class="text-danger">*</span></label>
+                        <input type="text" name="contato_urgencia" class="form-control" required placeholder="Nome e Telefone">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-primary">2º CONTATO DE URGÊNCIA</label>
+                        <input type="text" name="contato_urgencia_2" class="form-control" placeholder="Nome e Telefone">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">DATA DE ADMISSÃO <span class="text-danger">*</span></label>
+                        <input type="date" name="data_admissao" class="form-control" value="{{ hoje.strftime('%Y-%m-%d') if hoje else '' }}" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">CARGO <span class="text-danger">*</span></label>
+                        <input type="text" name="cargo" class="form-control" required placeholder="Ex: Mecânico">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">SALÁRIO BASE <span class="text-danger">*</span></label>
+                        <input type="text" name="salario_base" class="form-control money-input" required placeholder="0,00">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-white border-0">
+                <button type="submit" class="btn btn-primary w-100 fw-bold shadow">FINALIZAR CADASTRO</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{# --- MODAIS DE EDIÇÃO (MOVIDOS PARA FORA DA TABELA PARA CORRIGIR O BUG DE CLIQUES) --- #}
+{% for f in funcionarios %}
+<div class="modal fade" id="modalEditarFunc{{ f.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg text-dark">
+        <form action="{{ url_for('rh.editar', id=f.id) }}" method="POST" class="modal-content shadow-lg border-0">
+            <div class="modal-header bg-warning text-dark">
+                <h5 class="modal-title fw-bold">Editar: {{ f.nome }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4 bg-white text-start">
+                <p class="small text-muted mb-3">Campos com <span class="text-danger">*</span> são obrigatórios.</p>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">NOME <span class="text-danger">*</span></label>
+                        <input type="text" name="nome" class="form-control" value="{{ f.nome }}" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">PIX <span class="text-danger">*</span></label>
+                        <input type="text" name="pix" class="form-control" value="{{ f.pix or '' }}" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">CPF/CNPJ <span class="text-danger">*</span></label>
+                        <input type="text" name="cpf_cnpj" class="form-control mask-cpf-cnpj" value="{{ f.cpf_cnpj or '' }}">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold small">CEP <span class="text-danger">*</span></label>
+                        <input type="text" name="cep" class="form-control mask-cep input-cep" value="{{ f.cep or '' }}">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small">ENDEREÇO <span class="text-danger">*</span></label>
+                        <input type="text" name="endereco" class="form-control input-endereco" value="{{ f.endereco or '' }}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold small">NÚMERO <span class="text-danger">*</span></label>
+                        <input type="text" name="numero" class="form-control" value="{{ f.numero or '' }}">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small">CONTATO DE URGÊNCIA <span class="text-danger">*</span></label>
+                        <input type="text" name="contato_urgencia" class="form-control" value="{{ f.contato_urgencia or '' }}">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small">2º CONTATO DE URGÊNCIA</label>
+                        <input type="text" name="contato_urgencia_2" class="form-control" value="{{ f.contato_urgencia_2 or '' }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">DATA DE ADMISSÃO <span class="text-danger">*</span></label>
+                        <input type="date" name="data_admissao" class="form-control" value="{{ f.data_admissao.strftime('%Y-%m-%d') if f.data_admissao else '' }}" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">CARGO <span class="text-danger">*</span></label>
+                        <input type="text" name="cargo" class="form-control" value="{{ f.cargo or '' }}" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">SALÁRIO BASE <span class="text-danger">*</span></label>
+                        <input type="text" name="salario_base" class="form-control money-input" value="{{ f.salario_base | moeda }}" required>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-white border-0">
+                <button type="submit" class="btn btn-warning w-100 fw-bold">SALVAR ALTERAÇÕES</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endfor %}
+
+<script>
+    (function($) {
+        $(document).ready(function() {
+            
+            // Lógica Bancária para Dinheiro
+            function formatarMoedaBancaria(elemento) {
+                var valor = elemento.value.replace(/\D/g, ''); 
+                if (valor === "") valor = "0";
+                var valorFloat = parseFloat(valor) / 100;
+                elemento.value = valorFloat.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            }
+
+            $(document).on('input', '.money-input', function() {
+                formatarMoedaBancaria(this);
+            });
+
+            $(document).on('focus', '.money-input', function() {
+                if (this.value === "0,00" || this.value === "R$ 0,00") {
+                    this.value = "";
+                }
+            });
+
+            $(document).on('blur', '.money-input', function() {
+                if (this.value === "") {
+                    this.value = "0,00";
+                }
+            });
+
+            function aplicarMascarasPadrao() {
+                $('.mask-cep').mask('00000-000');
+                
+                var maskCpfCnpj = function (val) {
+                    return val.replace(/\D/g, '').length <= 11 ? '000.000.000-009' : '00.000.000/0000-00';
+                };
+                var optionsCpfCnpj = {
+                    onKeyPress: function(val, e, field, options) {
+                        field.mask(maskCpfCnpj.apply({}, arguments), options);
+                    }
+                };
+                $('.mask-cpf-cnpj').mask(maskCpfCnpj, optionsCpfCnpj);
+            }
+
+            aplicarMascarasPadrao();
+
+            $('.modal').on('shown.bs.modal', function () {
+                aplicarMascarasPadrao();
+                $(this).find('.money-input').each(function() {
+                    formatarMoedaBancaria(this);
+                });
+            });
+
+            // BUSCA CEP AUTOMÁTICA
+            $(document).on('blur', '.input-cep', function() {
+                var $campoCep = $(this);
+                var cep = $campoCep.val().replace(/\D/g, '');
+                var $modal = $campoCep.closest('.modal-content');
+                var $endereco = $modal.find('.input-endereco');
+
+                if (cep.length === 8) {
+                    $endereco.val('Buscando endereço...');
+                    $.getJSON("https://viacep.com.br/ws/" + cep + "/json/", function(dados) {
+                        if (!("erro" in dados)) {
+                            var fullAddr = (dados.logradouro + ", " + dados.bairro + " - " + dados.localidade + "/" + dados.uf).toUpperCase();
+                            $endereco.val(fullAddr);
+                            $modal.find('input[name="numero"]').focus();
+                        } else {
+                            $endereco.val('');
+                            alert("CEP não encontrado.");
+                        }
+                    }).fail(function() {
+                        $endereco.val('');
+                        alert("Erro ao buscar CEP.");
+                    });
+                }
+            });
+        });
+    })(jQuery);
+</script>
+{% endblock %}

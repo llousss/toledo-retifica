@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col-12">
+            <h2 class="fw-bold"><i class="bi bi-shield-lock"></i> Configurações de Módulos</h2>
+            <p class="text-muted">Gerencie os módulos e chaves de acesso do sistema.</p>
+        </div>
+    </div>
+
+    <div class="row justify-content-center">
+        {# COLUNA DE MÓDULOS #}
+        <div class="col-md-8">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-3">
+                    <h5 class="mb-0"><i class="bi bi-cpu"></i> Módulos (Chaves de Acesso)</h5>
+                    <button class="btn btn-sm btn-light fw-bold" data-bs-toggle="modal" data-bs-target="#modalNovoModulo">
+                        <i class="bi bi-plus-lg"></i> Novo Módulo
+                    </button>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0 text-center align-middle">
+                            <thead class="table-light small">
+                                <tr>
+                                    <th class="text-start ps-4">NOME DO MÓDULO</th>
+                                    <th>CHAVE INTERNA (ID)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for m in modulos %}
+                                <tr>
+                                    <td class="fw-bold text-start ps-4">{{ m.nome }}</td>
+                                    <td><span class="badge bg-light text-dark border px-3 py-2"><code>{{ m.chave }}</code></span></td>
+                                </tr>
+                                {% else %}
+                                <tr><td colspan="2" class="text-center py-4 text-muted small">Nenhum módulo cadastrado.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="alert alert-info mt-4 small shadow-sm border-0">
+                <i class="bi bi-info-circle-fill fs-5 me-2 align-middle"></i> 
+                <strong>Dica:</strong> As chaves são usadas no código fonte para bloquear os acessos (Ex: <code>os</code>, <code>financeiro</code>). Adicione novos módulos apenas se houver uma nova funcionalidade programada.
+            </div>
+        </div>
+    </div>
+</div>
+
+{# MODAL NOVO MÓDULO #}
+<div class="modal fade" id="modalNovoModulo" tabindex="-1">
+    <div class="modal-dialog">
+        <form action="{{ url_for('admin.novo_modulo') }}" method="POST" class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title fw-bold">Cadastrar Novo Módulo</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-dark text-start">
+                <div class="mb-3">
+                    <label class="form-label fw-bold small">Nome de Exibição</label>
+                    <input type="text" name="nome" class="form-control" placeholder="Ex: Contas a Pagar" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold small">Chave de Segurança (Minúsculas e sem espaço)</label>
+                    <input type="text" name="chave" class="form-control" placeholder="Ex: financeiro" required>
+                    <div class="form-text small">Esta chave deve ser EXATAMENTE igual à definida nas rotas do Python.</div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 bg-light">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-dark px-4 fw-bold">Salvar Módulo</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

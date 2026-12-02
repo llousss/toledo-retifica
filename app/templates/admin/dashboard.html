@@ -1,0 +1,293 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold mb-0"><i class="bi bi-speedometer2 text-primary"></i> Painel de Controle (Admin)</h2>
+        <span class="badge bg-dark text-uppercase p-2 shadow-sm">Toledo System v2.1</span>
+    </div>
+
+    {# --- SEÇÃO 1: ALERTAS CRÍTICOS (Contas e Estoque) --- #}
+    <div class="row mb-4">
+        <div class="col-md-8">
+            <div class="card border-start border-danger border-4 shadow-sm h-100">
+                <div class="card-header bg-white py-3">
+                    <h5 class="mb-0 text-danger fw-bold small text-uppercase">
+                        <i class="bi bi-exclamation-triangle-fill"></i> Contas da Semana ({{ data_inicio_semana.strftime('%d/%m') }} a {{ data_fim_semana.strftime('%d/%m') }})
+                    </h5>
+                </div>
+                <div class="card-body">
+                    {% if contas_urgentes %}
+                    <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="sticky-top bg-white">
+                                <tr class="small text-muted text-uppercase">
+                                    <th>Vencimento</th>
+                                    <th>Cedente</th>
+                                    <th>Valor</th>
+                                    <th class="text-center">Ação</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for conta in contas_urgentes %}
+                                <tr>
+                                    <td><span class="badge bg-danger">{{ conta.data_vencimento.strftime('%d/%m') }}</span></td>
+                                    <td class="fw-bold small">{{ conta.cedente }}</td>
+                                    <td class="text-danger fw-bold">{{ conta.valor | moeda }}</td>
+                                    <td class="text-center">
+                                        <a href="{{ url_for('financeiro.listar_contas') }}" class="btn btn-sm btn-outline-dark p-1">
+                                            <i class="bi bi-arrow-right-circle"></i>
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="text-center py-3">
+                        <p class="text-success mb-0 fw-bold"><i class="bi bi-check-all fs-4"></i> Tudo em dia! Nenhuma conta vencendo agora.</p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card border-start border-warning border-4 shadow-sm h-100">
+                <div class="card-body text-center d-flex flex-column justify-content-center">
+                    <h6 class="text-uppercase small fw-bold text-muted">Peças em Nível Crítico</h6>
+                    <h1 class="display-4 fw-bold {{ 'text-warning' if estoque_alerta_count > 0 else 'text-success' }}">
+                        {{ estoque_alerta_count }}
+                    </h1>
+                    <p class="small text-muted mb-0">Itens abaixo do estoque mínimo</p>
+                    <a href="{{ url_for('produtos.listar_estoque') }}" class="btn btn-sm btn-warning fw-bold mt-3 text-uppercase">Repor Estoque</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# --- SEÇÃO 2: OPERACIONAL E VENDAS --- #}
+    <div class="row mb-4 g-3">
+        <div class="col-md-3">
+            <div class="card bg-primary text-white shadow-sm border-0">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <h6 class="text-uppercase small fw-bold opacity-75">OS Abertas Hoje</h6>
+                        <i class="bi bi-file-earmark-plus fs-4"></i>
+                    </div>
+                    <h3 class="fw-bold">{{ os_hoje_count }}</h3>
+                    <small>Faturamento fechado hoje: <strong>{{ faturamento_fechamentos_hoje | moeda }}</strong></small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-info text-dark shadow-sm border-0">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <h6 class="text-uppercase small fw-bold opacity-75">Transações Cartão</h6>
+                        <i class="bi bi-credit-card fs-4"></i>
+                    </div>
+                    <h3 class="fw-bold">{{ total_cartao_hoje | moeda }}</h3>
+                    <small>Parcelas de hoje</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-dark text-white shadow-sm border-0">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <h6 class="text-uppercase small fw-bold opacity-75">Investimento Estoque</h6>
+                        <i class="bi bi-box-seam fs-4"></i>
+                    </div>
+                    <h3 class="fw-bold">{{ valor_total_estoque | moeda }}</h3>
+                    <small>Patrimônio em peças</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-secondary text-white shadow-sm border-0">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <h6 class="text-uppercase small fw-bold opacity-75">Gasto Frota (Mês)</h6>
+                        <i class="bi bi-fuel-pump fs-4"></i>
+                    </div>
+                    <h3 class="fw-bold">{{ gastos_combustivel_mes | moeda }}</h3>
+                    <small>Combustível + Pedágio</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# --- SEÇÃO 3: FINANCEIRO E RH --- #}
+    <div class="row mb-4 g-3">
+        <div class="col-md-6">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-light d-flex justify-content-between align-items-center py-2">
+                    <span class="fw-bold text-uppercase small"><i class="bi bi-cash-stack"></i> Fluxo de Caixa Pendente</span>
+                    <form method="GET" action="{{ url_for('admin.dashboard') }}" class="d-inline-block m-0">
+                        <input type="hidden" name="q" value="{{ search_query }}">
+                        <input type="hidden" name="per_page" value="{{ per_page }}">
+                        <input type="hidden" name="data_inicio_log" value="{{ data_inicio_log }}">
+                        <input type="hidden" name="data_fim_log" value="{{ data_fim_log }}">
+                        <select name="fluxo_periodo" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
+                            <option value="mensal" {% if fluxo_periodo == 'mensal' %}selected{% endif %}>Este Mês</option>
+                            <option value="anual" {% if fluxo_periodo == 'anual' %}selected{% endif %}>Este Ano</option>
+                        </select>
+                    </form>
+                </div>
+                <div class="card-body p-0">
+                    <div class="list-group list-group-flush">
+                        <div class="list-group-item d-flex justify-content-between align-items-center">
+                            <div><span class="text-danger fw-bold">Contas a Pagar</span><br><small class="text-muted">{{ contas_pendentes }} títulos</small></div>
+                            <span class="fs-5 fw-bold text-danger">{{ valor_a_pagar | moeda }}</span>
+                        </div>
+                        <div class="list-group-item d-flex justify-content-between align-items-center">
+                            <div><span class="text-success fw-bold">Recebíveis</span><br><small class="text-muted">{{ receber_pendente_count }} títulos</small></div>
+                            <span class="fs-5 fw-bold text-success">{{ valor_a_receber | moeda }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-light fw-bold text-uppercase small"><i class="bi bi-people-fill"></i> Recursos Humanos</div>
+                <div class="card-body row text-center">
+                    <div class="col-6 border-end">
+                        <h4 class="fw-bold mb-0 text-primary">{{ funcionarios_ativos }}</h4>
+                        <small class="text-muted text-uppercase fw-bold" style="font-size: 0.7rem;">Ativos</small>
+                    </div>
+                    <div class="col-6">
+                        <h4 class="fw-bold mb-0 text-warning">{{ valor_folha_mensal | moeda }}</h4>
+                        <small class="text-muted text-uppercase fw-bold" style="font-size: 0.7rem;">Folha Mensal ({{ '%02d/%d' % (hoje.month, hoje.year) }})</small>
+                        <div class="text-muted mt-1" style="font-size: 0.7rem;">
+                            1ª quinzena: {{ folha_por_quinzena['1ª Quinzena'] | moeda }}<br>
+                            2ª quinzena: {{ folha_por_quinzena['2ª Quinzena'] | moeda }}
+                            {% if folha_por_quinzena.get('Outros') %}<br>Outros: {{ folha_por_quinzena['Outros'] | moeda }}{% endif %}
+                        </div>
+                    </div>
+                    <div class="col-12 mt-3 d-flex gap-2">
+                        <a href="{{ url_for('rh.listar') }}" class="btn btn-sm btn-outline-primary w-100 fw-bold">GERENCIAR RH</a>
+                        <a href="{{ url_for('financeiro.listar_folha', mes=hoje.month, ano=hoje.year, quinzena='0') }}" class="btn btn-sm btn-outline-warning w-100 fw-bold">FOLHA DO MÊS</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# --- SEÇÃO 4: AUDITORIA COM FILTRO E PAGINAÇÃO --- #}
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white py-3">
+            <form method="GET" action="{{ url_for('admin.dashboard') }}">
+                <input type="hidden" name="fluxo_periodo" value="{{ fluxo_periodo }}">
+                
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="mb-0 fw-bold"><i class="bi bi-clock-history"></i> Auditoria de Atividade</h5>
+                </div>
+                
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-4">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-light border-end-0"><i class="bi bi-search"></i></span>
+                            <input type="text" name="q" class="form-control border-start-0 ps-0" placeholder="Buscar descrição, módulo ou usuário..." value="{{ search_query }}">
+                        </div>
+                    </div>
+                    <div class="col-md-2">
+                        <input type="date" name="data_inicio_log" class="form-control form-control-sm text-muted" value="{{ data_inicio_log }}" title="Data Início">
+                    </div>
+                    <div class="col-md-2">
+                        <input type="date" name="data_fim_log" class="form-control form-control-sm text-muted" value="{{ data_fim_log }}" title="Data Fim">
+                    </div>
+                    <div class="col-md-2">
+                        <select name="per_page" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="10" {% if per_page == 10 %}selected{% endif %}>10 por pág.</option>
+                            <option value="25" {% if per_page == 25 %}selected{% endif %}>25 por pág.</option>
+                            <option value="50" {% if per_page == 50 %}selected{% endif %}>50 por pág.</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold">FILTRAR</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+        
+        <div class="card-body p-0">
+            <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light small text-uppercase sticky-top">
+                        <tr>
+                            <th class="ps-3" style="width: 15%;">Data/Hora</th>
+                            <th style="width: 15%;">Usuário</th>
+                            <th style="width: 10%;">Ação</th>
+                            <th style="width: 20%;">Módulo</th>
+                            <th style="width: 10%;">Endereço IP</th>
+                            <th style="width: 30%;">Descrição</th>
+                        </tr>
+                    </thead>
+                    <tbody class="small">
+                        {% for log in logs.items %}
+                        <tr>
+                            <td class="ps-3 text-muted">{{ log.data_hora.strftime('%d/%m/%Y %H:%M') }}</td>
+                            <td class="fw-bold">{{ log.usuario.nome if log.usuario else 'Sistema' }}</td>
+                            <td>
+                                {% if log.acao == 'INSERT' %}<span class="badge bg-success">Inseriu</span>
+                                {% elif log.acao == 'UPDATE' %}<span class="badge bg-primary">Editou</span>
+                                {% elif log.acao == 'DELETE' %}<span class="badge bg-danger">Excluiu</span>
+                                {% elif log.acao == 'STATUS' %}<span class="badge bg-info text-dark">Finalizou</span>
+                                {% elif log.acao == 'CANCEL' %}<span class="badge bg-warning text-dark">Cancelou</span>
+                                {% else %}<span class="badge bg-secondary">{{ log.acao }}</span>{% endif %}
+                            </td>
+                            <td class="text-muted">
+                                {{ labels_modulo.get(log.tabela_afetada, log.tabela_afetada) }}
+                            </td>
+                            <td><span class="badge bg-light text-dark border"><i class="bi bi-globe me-1"></i>{{ log.ip_address or 'Local/Sistema' }}</span></td>
+                            <td>{{ log.descricao }}</td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="6" class="text-center py-4 text-muted italic">Nenhum registro encontrado para a busca.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {# CONTROLES DE PAGINAÇÃO #}
+        {% if logs.pages > 1 %}
+        <div class="card-footer bg-white py-3">
+            <nav class="d-flex justify-content-between align-items-center">
+                <small class="text-muted fw-bold">
+                    Página {{ logs.page }} de {{ logs.pages }} (Total: {{ logs.total }} registros)
+                </small>
+                <ul class="pagination pagination-sm mb-0">
+                    {# Botão Anterior #}
+                    <li class="page-item {{ 'disabled' if not logs.has_prev }}">
+                        <a class="page-link" href="{{ url_for('admin.dashboard', page=logs.prev_num, q=search_query, per_page=per_page, fluxo_periodo=fluxo_periodo, data_inicio_log=data_inicio_log, data_fim_log=data_fim_log) }}">Anterior</a>
+                    </li>
+
+                    {# Números de Página (Otimizado) #}
+                    {% for page_num in logs.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=2) %}
+                        {% if page_num %}
+                            <li class="page-item {{ 'active' if page_num == logs.page }}">
+                                <a class="page-link" href="{{ url_for('admin.dashboard', page=page_num, q=search_query, per_page=per_page, fluxo_periodo=fluxo_periodo, data_inicio_log=data_inicio_log, data_fim_log=data_fim_log) }}">{{ page_num }}</a>
+                            </li>
+                        {% else %}
+                            <li class="page-item disabled"><span class="page-link">...</span></li>
+                        {% endif %}
+                    {% endfor %}
+
+                    {# Botão Próximo #}
+                    <li class="page-item {{ 'disabled' if not logs.has_next }}">
+                        <a class="page-link" href="{{ url_for('admin.dashboard', page=logs.next_num, q=search_query, per_page=per_page, fluxo_periodo=fluxo_periodo, data_inicio_log=data_inicio_log, data_fim_log=data_fim_log) }}">Próximo</a>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

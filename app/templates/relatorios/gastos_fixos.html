@@ -1,0 +1,195 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-1">
+                    <li class="breadcrumb-item"><a href="{{ url_for('relatorios.index') }}">Relatórios</a></li>
+                    <li class="breadcrumb-item active">Gastos Fixos</li>
+                </ol>
+            </nav>
+            <h2 class="fw-bold"><i class="bi bi-calendar-check text-danger"></i> Gestão de Gastos Fixos</h2>
+        </div>
+        <div class="text-end bg-white p-3 rounded shadow-sm border-start border-4 border-danger">
+            <h5 class="text-muted mb-0 small text-uppercase">Total Mensal Estimado</h5>
+            <h3 class="fw-bold text-danger mb-0">{{ total | moeda }}</h3>
+            <small class="text-muted">
+                Manuais {{ total_manual | moeda }} + Contas a Pagar {{ total_contas | moeda }}
+            </small>
+        </div>
+    </div>
+
+    {# FILTRO DE COMPETÊNCIA #}
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body">
+            <form method="GET" class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Mês de Referência</label>
+                    <select name="mes" class="form-select">
+                        <option value="">Todos os Meses</option>
+                        {% for m in range(1, 13) %}
+                        <option value="{{ m }}" {% if mes_sel and mes_sel|int == m %}selected{% endif %}>
+                            {{
+                            ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'][m-1]
+                            }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Ano</label>
+                    <select name="ano" class="form-select">
+                        <option value="">Todos os Anos</option>
+                        {% for a in anos_disponiveis %}
+                        <option value="{{ a }}" {% if ano_sel and ano_sel|int == a %}selected{% endif %}>{{ a }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary w-100"><i class="bi bi-funnel"></i> Filtrar</button>
+                    <a href="{{ url_for('relatorios.listar_gastos_fixos') }}"
+                        class="btn btn-outline-secondary w-100">Limpar</a>
+                </div>
+                <div class="col-md-3 text-md-end">
+                    <span class="badge bg-secondary">{{ qtd_contas }} conta(s) do Contas a Pagar na competência</span>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="row">
+        {# COLUNA DE CADASTRO #}
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-dark text-white fw-bold">
+                    <i class="bi bi-plus-circle"></i> Novo Gasto Fixo
+                </div>
+                <div class="card-body bg-light">
+                    <form action="{{ url_for('relatorios.novo_gasto_fixo') }}" method="POST">
+                        <input type="hidden" name="mes" value="{{ mes_sel or '' }}">
+                        <input type="hidden" name="ano" value="{{ ano_sel or '' }}">
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">Descrição do Gasto</label>
+                            <input type="text" name="descricao" class="form-control shadow-sm" placeholder="Ex: Aluguel, Internet, MEI..." required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">Valor Mensal (R$)</label>
+                            <input type="text" name="valor" class="form-control moeda shadow-sm" placeholder="R$ 0,00" required>
+                        </div>
+                        <button type="submit" class="btn btn-danger w-100 fw-bold shadow-sm">
+                            <i class="bi bi-save"></i> SALVAR CUSTO FIXO
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="alert alert-info small shadow-sm border-0">
+                <i class="bi bi-info-circle-fill"></i> <strong>Informação:</strong> Estes valores representam a "saída fixa" da empresa. Eles são fundamentais para calcular o ponto de equilíbrio nos relatórios de faturamento.
+            </div>
+
+            <div class="alert alert-warning small shadow-sm border-0">
+                <i class="bi bi-link-45deg"></i> <strong>Contas a Pagar:</strong> as linhas com o selo
+                <span class="badge bg-primary">Contas a Pagar</span> vêm de contas marcadas como
+                <em>gasto fixo</em> e não podem ser excluídas por aqui. Para retirá-las do Custo Operacional,
+                desmarque a opção "Esta conta é um gasto fixo" na própria conta em
+                <a href="{{ url_for('financeiro.listar_contas') }}">Contas a Pagar</a>.
+                Parcelas do mesmo lançamento recorrente são contabilizadas uma única vez por mês.
+            </div>
+        </div>
+
+        {# COLUNA DA LISTA #}
+        <div class="col-md-8">
+            <div class="card shadow-sm border-0">
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-dark small text-uppercase">
+                                <tr>
+                                    <th class="ps-4">Descrição</th>
+                                    <th class="text-center">Origem</th>
+                                    <th class="text-center">Vencimento / Status</th>
+                                    <th class="text-center">Valor Mensal</th>
+                                    <th class="text-center">Ação</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for linha in linhas %}
+                                <tr>
+                                    <td class="ps-4 fw-bold text-dark text-uppercase">{{ linha.descricao }}</td>
+                                    <td class="text-center">
+                                        {% if linha.origem == 'manual' %}
+                                        <span class="badge bg-secondary">Manual</span>
+                                        {% else %}
+                                        <a href="{{ url_for('financeiro.listar_contas') }}"
+                                            class="badge bg-primary text-decoration-none"
+                                            title="Abrir Contas a Pagar">Contas a Pagar</a>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-center small">
+                                        {% if linha.origem == 'manual' %}
+                                        <span class="text-muted">Recorrente</span>
+                                        {% else %}
+                                        {{ linha.vencimento.strftime('%d/%m/%Y') }}<br>
+                                        {% if linha.status == 'Pago' %}
+                                        <span class="badge bg-success">Pago</span>
+                                        {% elif linha.status == 'Boleto Pendente' %}
+                                        <span class="badge bg-warning text-dark">Boleto Pendente</span>
+                                        {% else %}
+                                        <span class="badge bg-danger">Pendente</span>
+                                        {% endif %}
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-center text-danger fw-bold">{{ linha.valor | moeda }}</td>
+                                    <td class="text-center">
+                                        {% if linha.origem == 'manual' %}
+                                        <form action="{{ url_for('relatorios.excluir_gasto_fixo', id=linha.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Deseja remover este gasto fixo?')">
+                                            <input type="hidden" name="mes" value="{{ mes_sel or '' }}">
+                                            <input type="hidden" name="ano" value="{{ ano_sel or '' }}">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                        {% else %}
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled
+                                            title="Para remover, desmarque a flag de gasto fixo na própria conta">
+                                            <i class="bi bi-lock"></i>
+                                        </button>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% else %}
+                                <tr>
+                                    <td colspan="5" class="py-5 text-center text-muted">
+                                        <i class="bi bi-clipboard-x fs-2"></i><br>
+                                        Nenhum gasto fixo cadastrado para análise.
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                            {% if linhas %}
+                            <tfoot class="table-light fw-bold">
+                                <tr>
+                                    <td class="ps-4" colspan="3">TOTAL DO PERÍODO</td>
+                                    <td class="text-center text-danger">{{ total | moeda }}</td>
+                                    <td></td>
+                                </tr>
+                            </tfoot>
+                            {% endif %}
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# SCRIPT PARA MÁSCARA DE MOEDA #}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery.mask/1.14.16/jquery.mask.min.js"></script>
+<script>
+$(document).ready(function(){
+    $('.moeda').mask('#.##0,00', {reverse: true});
+});
+</script>
+{% endblock %}

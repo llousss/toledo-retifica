@@ -1,0 +1,238 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-1">
+                    <li class="breadcrumb-item"><a href="{{ url_for('relatorios.index') }}">Relatórios</a></li>
+                    <li class="breadcrumb-item active">Faturamento Líquido</li>
+                </ol>
+            </nav>
+            <h2 class="fw-bold"><i class="bi bi-clipboard-data text-success"></i> Planilha de Faturamento Líquido</h2>
+        </div>
+        <div class="text-end bg-white p-3 rounded shadow-sm border-start border-4 {% if totais.total >= 0 %}border-success{% else %}border-danger{% endif %}">
+            <h5 class="text-muted mb-0 small text-uppercase">Total do Ano {{ ano_sel }}</h5>
+            <h3 class="fw-bold mb-0 {% if totais.total >= 0 %}text-success{% else %}text-danger{% endif %}">
+                {{ totais.total | moeda }}
+            </h3>
+            <small class="text-muted">Entradas − Saídas</small>
+        </div>
+    </div>
+
+    {# FILTRO DE ANO #}
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body">
+            <form method="GET" class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Ano</label>
+                    <select name="ano" class="form-select">
+                        {% for a in anos_disponiveis %}
+                        <option value="{{ a }}" {% if ano_sel and ano_sel|int == a %}selected{% endif %}>{{ a }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary w-100"><i class="bi bi-funnel"></i> Filtrar</button>
+                    <a href="{{ url_for('relatorios.faturamento_liquido') }}"
+                        class="btn btn-outline-secondary w-100">Limpar</a>
+                </div>
+                <div class="col-md-6 text-md-end">
+                    <span class="badge bg-secondary">Planilha somente leitura — consolida os relatórios de origem</span>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {# CARDS DE DESTAQUE #}
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card h-100 shadow-sm border-0 border-start border-4 border-success">
+                <div class="card-body">
+                    <h6 class="text-muted small text-uppercase mb-1">Entradas do Ano</h6>
+                    <h4 class="fw-bold text-success mb-0">{{ totais.entradas | moeda }}</h4>
+                    <small class="text-muted">Boletos + Cheques + Pix + Cartão (recebidos)</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100 shadow-sm border-0 border-start border-4 border-danger">
+                <div class="card-body">
+                    <h6 class="text-muted small text-uppercase mb-1">Saídas do Ano</h6>
+                    <h4 class="fw-bold text-danger mb-0">{{ totais.saidas | moeda }}</h4>
+                    <small class="text-muted">Contas a Pagar pagas</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100 shadow-sm border-0 border-start border-4 {% if totais.total >= 0 %}border-success{% else %}border-danger{% endif %}">
+                <div class="card-body">
+                    <h6 class="text-muted small text-uppercase mb-1">Total</h6>
+                    <h4 class="fw-bold mb-0 {% if totais.total >= 0 %}text-success{% else %}text-danger{% endif %}">
+                        {{ totais.total | moeda }}
+                    </h4>
+                    <small class="text-muted">Acumulado de {{ ano_sel }}</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# TABELA MÊS A MÊS #}
+    {% set tem_outros = totais.entradas_outros != 0 %}
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span><i class="bi bi-calendar3"></i> Resultado Mês a Mês — {{ ano_sel }}</span>
+            <button type="button" id="btn-composicao" class="btn btn-sm btn-outline-light" aria-pressed="false">
+                <i class="bi bi-layout-three-columns"></i> <span>Mostrar composição</span>
+            </button>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table id="tabela-fl" class="table table-hover align-middle mb-0 tabela-fl text-nowrap">
+                    <thead class="table-light small text-uppercase">
+                        <tr>
+                            <th class="ps-4">Mês</th>
+                            {% for chave, rotulo in tipos_entrada %}
+                            <th class="text-end col-comp fw-normal text-success">{{ rotulo }}</th>
+                            {% endfor %}
+                            {% if tem_outros %}<th class="text-end col-comp fw-normal text-success">Outros</th>{% endif %}
+                            <th class="text-end">Entradas<br><span class="fw-normal text-muted">Boletos + Cheques + Pix + Cartão</span></th>
+                            <th class="text-end col-comp fw-normal text-danger">Contas Fixas</th>
+                            <th class="text-end col-comp fw-normal text-danger">Insumo</th>
+                            <th class="text-end col-comp fw-normal text-danger">Outras</th>
+                            <th class="text-end">Saídas<br><span class="fw-normal text-muted">Contas a Pagar pagas</span></th>
+                            <th class="text-end">Total</th>
+                            <th class="text-center pe-4"><span class="visually-hidden">Detalhe</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for m in meses %}
+                        {% set et = m.entradas_por_tipo %}
+                        {% set sd = m.saidas_detalhe %}
+                        {% set detalhe = url_for('relatorios.faturamento_liquido_detalhe', ano=ano_sel|int, mes=m.numero) %}
+                        <tr>
+                            <td class="ps-4 fw-bold"><a href="{{ detalhe }}" class="text-dark text-decoration-none">{{ m.nome }}</a></td>
+                            {% for chave, rotulo in tipos_entrada %}
+                            <td class="text-end col-comp small">
+                                <a href="{{ detalhe }}#entradas-{{ chave }}" class="text-decoration-none {% if et.get(chave) %}text-success{% else %}text-muted{% endif %}">{{ et.get(chave, 0) | moeda }}</a>
+                            </td>
+                            {% endfor %}
+                            {% if tem_outros %}
+                            <td class="text-end col-comp small">
+                                <a href="{{ detalhe }}#entradas-outros" class="text-decoration-none {% if m.entradas_outros %}text-success{% else %}text-muted{% endif %}">{{ m.entradas_outros | moeda }}</a>
+                            </td>
+                            {% endif %}
+                            <td class="text-end">
+                                <a href="{{ detalhe }}#entradas"
+                                    class="text-decoration-none {% if m.entradas %}text-success fw-bold{% else %}text-muted{% endif %}">
+                                    {{ m.entradas | moeda }}
+                                </a>
+                            </td>
+                            <td class="text-end col-comp small">
+                                <a href="{{ detalhe }}#contas-fixas" class="text-decoration-none {% if sd.contas_fixas %}text-danger{% else %}text-muted{% endif %}">{{ sd.contas_fixas | moeda }}</a>
+                            </td>
+                            <td class="text-end col-comp small">
+                                <a href="{{ detalhe }}#insumo" class="text-decoration-none {% if sd.insumo %}text-danger{% else %}text-muted{% endif %}">{{ sd.insumo | moeda }}</a>
+                            </td>
+                            <td class="text-end col-comp small">
+                                <a href="{{ detalhe }}#outras" class="text-decoration-none {% if sd.outras %}text-danger{% else %}text-muted{% endif %}">{{ sd.outras | moeda }}</a>
+                            </td>
+                            <td class="text-end">
+                                <a href="{{ detalhe }}#saidas"
+                                    class="text-decoration-none {% if m.saidas %}text-danger fw-bold{% else %}text-muted{% endif %}">
+                                    {{ m.saidas | moeda }}
+                                </a>
+                            </td>
+                            <td class="text-end fw-bold {% if m.total > 0 %}text-success{% elif m.total < 0 %}text-danger{% else %}text-muted{% endif %}">
+                                {{ m.total | moeda }}
+                            </td>
+                            <td class="text-center pe-4">
+                                <a href="{{ detalhe }}" class="btn btn-sm btn-outline-secondary py-0" title="Ver de onde vêm os valores de {{ m.nome }}">
+                                    <i class="bi bi-search"></i><span class="visually-hidden">Detalhar {{ m.nome }}</span>
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot class="table-light fw-bold">
+                        <tr>
+                            <td class="ps-4">TOTAL DO ANO</td>
+                            {% for chave, rotulo in tipos_entrada %}
+                            <td class="text-end col-comp small text-success">{{ totais.entradas_por_tipo[chave] | moeda }}</td>
+                            {% endfor %}
+                            {% if tem_outros %}<td class="text-end col-comp small text-success">{{ totais.entradas_outros | moeda }}</td>{% endif %}
+                            <td class="text-end text-success">{{ totais.entradas | moeda }}</td>
+                            <td class="text-end col-comp small text-danger">{{ totais.contas_fixas | moeda }}</td>
+                            <td class="text-end col-comp small text-danger">{{ totais.insumo | moeda }}</td>
+                            <td class="text-end col-comp small text-danger">{{ totais.outras | moeda }}</td>
+                            <td class="text-end text-danger">{{ totais.saidas | moeda }}</td>
+                            <td class="text-end {% if totais.total >= 0 %}text-success{% else %}text-danger{% endif %}">
+                                {{ totais.total | moeda }}
+                            </td>
+                            <td class="pe-4"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mt-1">
+        <div class="col-md-6">
+            <div class="alert alert-info small shadow-sm border-0 mb-0">
+                <i class="bi bi-info-circle-fill"></i> <strong>Como ler esta planilha:</strong> ela é somente leitura e
+                não guarda nenhum valor próprio. Use <strong>Mostrar composição</strong> para abrir as colunas de cada
+                parte das Entradas e das Saídas. Clique no mês, em qualquer valor ou na <i class="bi bi-search"></i>
+                para ver o detalhe do mês: cada lançamento que entrou na soma, de qual tela ele vem e quanto puxou, e o
+                que ficou de fora e por quê.
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="alert alert-warning small shadow-sm border-0 mb-0">
+                <i class="bi bi-exclamation-triangle-fill"></i> <strong>Observações de cálculo:</strong>
+                <ul class="mb-0 ps-3">
+                    <li><strong>Entradas</strong> são os recebíveis (boleto, cheque, pix e cartão) com status
+                        <em>Recebido</em>, no mês do vencimento — o sistema não guarda a data em que o valor entrou.</li>
+                    <li><strong>Saídas</strong> são somente as contas a pagar com status <em>Pago</em>, no mês do
+                        vencimento — o mesmo total da tela Contas a Pagar filtrada pelo mês e por Pago. Gastos fixos
+                        cadastrados à mão e a fatura do cartão de crédito não entram.</li>
+                    <li>Na composição, as contas pagas se dividem pela marcação: <strong>Contas Fixas</strong> (gasto
+                        fixo), <strong>Insumo</strong> e <strong>Outras</strong> (sem marcação). Uma conta marcada como
+                        gasto fixo e insumo conta uma única vez, em Contas Fixas.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .tabela-fl:not(.mostrar-composicao) .col-comp { display: none; }
+    .tabela-fl.mostrar-composicao { font-size: .9rem; }
+    .tabela-fl .col-comp { background-color: rgba(0, 0, 0, .015); }
+    .tabela-fl thead th { white-space: normal; }
+</style>
+<script>
+    (function () {
+        var tabela = document.getElementById('tabela-fl');
+        var botao = document.getElementById('btn-composicao');
+        var CHAVE = 'faturamentoLiquido.mostrarComposicao';
+
+        function aplicar(mostrar) {
+            tabela.classList.toggle('mostrar-composicao', mostrar);
+            botao.setAttribute('aria-pressed', mostrar ? 'true' : 'false');
+            botao.querySelector('span').textContent = mostrar ? 'Ocultar composição' : 'Mostrar composição';
+        }
+
+        var inicial = false;
+        try { inicial = localStorage.getItem(CHAVE) === '1'; } catch (e) {}
+        aplicar(inicial);
+
+        botao.addEventListener('click', function () {
+            var mostrar = !tabela.classList.contains('mostrar-composicao');
+            aplicar(mostrar);
+            try { localStorage.setItem(CHAVE, mostrar ? '1' : '0'); } catch (e) {}
+        });
+    })();
+</script>
+{% endblock %}

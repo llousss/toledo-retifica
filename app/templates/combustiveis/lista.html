@@ -1,0 +1,334 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-0"><i class="bi bi-fuel-pump"></i> Controle de Combustível e Pedágio</h2>
+            <p class="text-muted small">Histórico de abastecimentos e gastos de viagem</p>
+        </div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-dark shadow-sm" data-bs-toggle="modal" data-bs-target="#modalGerenciar">
+                <i class="bi bi-gear"></i> Gerenciar
+            </button>
+            <button class="btn btn-primary shadow" data-bs-toggle="modal" data-bs-target="#modalNovoGasto">
+                <i class="bi bi-plus-circle"></i> Novo Lançamento
+            </button>
+        </div>
+    </div>
+
+    {# SEÇÃO DE FILTROS E RESUMO #}
+    <div class="row g-3 mb-4">
+        <div class="col-md-8">
+            <div class="card shadow-sm border-0 bg-light">
+                <div class="card-body">
+                    <form method="GET" action="{{ url_for('combustiveis.listar') }}" class="row g-2 align-items-end">
+                        
+                        {# --- INÍCIO DA CORREÇÃO DE ABAS NO FILTRO --- #}
+                        {# Campo oculto para guardar a aba ativa ao filtrar #}
+                        <input type="hidden" name="aba_id" id="input_aba_ativa" value="{{ aba_id or '' }}">
+                        {# --- FIM DA CORREÇÃO DE ABAS NO FILTRO --- #}
+
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">MÊS</label>
+                            <select name="mes" class="form-select border-primary">
+                                <option value="0" {% if mes_sel == 0 %}selected{% endif %}>Todos os Meses</option>
+                                {% set meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'] %}
+                                {% for m in range(1, 13) %}
+                                <option value="{{ m }}" {% if mes_sel == m %}selected{% endif %}>{{ meses[m-1] }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">ANO</label>
+                            <input type="number" name="ano" class="form-control border-primary" value="{{ ano_sel if ano_sel and ano_sel != 0 else '' }}" placeholder="Todos os Anos" min="2000" max="2100" step="1">
+                        </div>
+                        <div class="col-md-4 d-flex gap-2">
+                            <button type="submit" class="btn btn-primary w-100 fw-bold">Filtrar</button>
+                            <a href="{{ url_for('combustiveis.listar') }}" class="btn btn-outline-secondary w-100">Limpar</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card shadow-sm border bg-white text-center h-100 d-flex flex-column justify-content-center">
+                <div class="card-body">
+                    <span class="small text-uppercase text-muted fw-bold">Gasto Total no Período</span>
+                    <h3 class="fw-bold text-success mb-0">{{ (total_combustivel + total_pedagio) | moeda }}</h3>
+                    <div class="d-flex justify-content-center gap-3 mt-1 small text-muted">
+                        <span>Comb: <strong>{{ total_combustivel | moeda }}</strong></span>
+                        <span>Ped: <strong>{{ total_pedagio | moeda }}</strong></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# SISTEMA DE ABAS POR VEÍCULO #}
+    <div class="card shadow border-0">
+        <div class="card-header bg-white pt-3 border-bottom-0">
+            <ul class="nav nav-tabs card-header-tabs" id="tabVeiculos" role="tablist">
+                {% for v in veiculos %}
+                <li class="nav-item">
+                    {# Adicionado atributo data-veiculo-id para o JavaScript #}
+                    <button class="nav-link tab-veiculo-btn {% if (aba_id and aba_id == v.id) or (not aba_id and loop.first) %}active{% endif %} fw-bold" 
+                            id="tab-{{ v.id }}" 
+                            data-bs-toggle="tab" 
+                            data-bs-target="#veiculo-{{ v.id }}" 
+                            data-veiculo-id="{{ v.id }}"
+                            type="button" role="tab">
+                        <i class="bi bi-truck"></i> {{ v.placa }} - {{ v.modelo }}
+                    </button>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        <div class="card-body">
+            <div class="tab-content">
+                {% for v in veiculos %}
+                <div class="tab-pane fade {% if (aba_id and aba_id == v.id) or (not aba_id and loop.first) %}show active{% endif %}" id="veiculo-{{ v.id }}" role="tabpanel">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle">
+                            <thead class="table-light text-muted small text-uppercase">
+                                <tr>
+                                    <th>Data</th>
+                                    <th>Valor Comb.</th>
+                                    <th>Pedágio</th>
+                                    <th class="text-center">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% set registros_v = registros | selectattr("veiculo_id", "equalto", v.id) | list %}
+                                {% if registros_v %}
+                                    {% for reg in registros_v %}
+                                    <tr>
+                                        <td class="fw-bold">{{ reg.data.strftime('%d/%m/%Y') }}</td>
+                                        <td class="text-success fw-bold">{{ reg.valor_total | moeda if reg.valor_total else '---' }}</td>
+                                        <td class="text-danger">{{ reg.pedagio | moeda if reg.pedagio else '---' }}</td>
+                                        <td class="text-center">
+                                            <div class="btn-group">
+                                                <button class="btn btn-sm btn-link text-warning p-0 me-2" data-bs-toggle="modal" data-bs-target="#modalEditarGasto{{ reg.id }}">
+                                                    <i class="bi bi-pencil-square fs-5"></i>
+                                                </button>
+                                                
+                                                {# Correção no Excluir para manter mês e ano #}
+                                                <form action="{{ url_for('combustiveis.excluir', id=reg.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Excluir este registro?')">
+                                                    <input type="hidden" name="mes" value="{{ mes_sel }}">
+                                                    <input type="hidden" name="ano" value="{{ ano_sel }}">
+                                                    <button type="submit" class="btn btn-sm btn-link text-danger p-0">
+                                                        <i class="bi bi-trash fs-5"></i>
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                {% else %}
+                                    <tr>
+                                        <td colspan="4" class="text-center py-4 text-muted italic">Nenhum registro encontrado para este período.</td>
+                                    </tr>
+                                {% endif %}
+                            </tbody>
+                            {% if registros_v %}
+                            <tfoot class="table-light fw-bold border-top-2">
+                                <tr>
+                                    <td class="text-end text-uppercase small">Subtotal Veículo:</td>
+                                    <td class="text-success">{{ registros_v | map(attribute='valor_total') | reject('none') | sum | moeda }}</td>
+                                    <td class="text-danger">{{ registros_v | map(attribute='pedagio') | reject('none') | sum | moeda }}</td>
+                                    <td></td>
+                                </tr>
+                            </tfoot>
+                            {% endif %}
+                        </table>
+                    </div>
+
+                    {# MODAIS DE EDIÇÃO #}
+                    {% for reg in registros_v %}
+                    <div class="modal fade" id="modalEditarGasto{{ reg.id }}" tabindex="-1" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <form action="{{ url_for('combustiveis.editar', id=reg.id) }}" method="POST" class="modal-content shadow-lg bg-white border-0">
+                                
+                                {# Campos ocultos para edição #}
+                                <input type="hidden" name="filtro_mes" value="{{ mes_sel }}">
+                                <input type="hidden" name="filtro_ano" value="{{ ano_sel }}">
+
+                                <div class="modal-header bg-warning text-dark">
+                                    <h5 class="modal-title fw-bold">Alterar Lançamento</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body p-4 text-dark opacity-100">
+                                    <div class="row g-3">
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-bold small text-muted">DATA</label>
+                                            <input type="date" name="data" class="form-control" required value="{{ reg.data.strftime('%Y-%m-%d') }}">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-bold small text-muted">VEÍCULO</label>
+                                            <select name="veiculo_id" class="form-select" required>
+                                                {% for v_opt in veiculos %}
+                                                <option value="{{ v_opt.id }}" {% if v_opt.id == reg.veiculo_id %}selected{% endif %}>{{ v_opt.placa }} - {{ v_opt.modelo }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-bold small text-muted">VALOR COMBUSTÍVEL</label>
+                                            <input type="text" name="valor_total" class="form-control money" value="{{ reg.valor_total | moeda if reg.valor_total else 'R$ 0,00' }}">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-bold small text-danger">VALOR PEDÁGIO</label>
+                                            <input type="text" name="pedagio" class="form-control money" value="{{ reg.pedagio | moeda if reg.pedagio else 'R$ 0,00' }}">
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="modal-footer border-0 p-4 pt-0">
+                                    <button type="submit" class="btn btn-warning w-100 fw-bold shadow-sm">SALVAR ALTERAÇÕES</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{# MODAL: NOVO LANÇAMENTO #}
+<div class="modal fade" id="modalNovoGasto" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="{{ url_for('combustiveis.novo') }}" method="POST" class="modal-content shadow-lg bg-white border-0">
+            
+            {# Campos ocultos para novo #}
+            <input type="hidden" name="filtro_mes" value="{{ mes_sel }}">
+            <input type="hidden" name="filtro_ano" value="{{ ano_sel }}">
+
+            <div class="modal-header bg-primary text-white border-0">
+                <h5 class="modal-title fw-bold">Novo Lançamento de Gasto</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4 text-dark">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-muted">DATA</label>
+                        <input type="date" name="data" class="form-control" required value="{{ hoje_iso }}">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-muted">VEÍCULO</label>
+                        <select name="veiculo_id" class="form-select" required>
+                            {% for v in veiculos %}
+                            <option value="{{ v.id }}" {% if aba_id == v.id %}selected{% endif %}>{{ v.placa }} - {{ v.modelo }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-muted">VALOR COMBUSTÍVEL</label>
+                        <input type="text" name="valor_total" class="form-control money" placeholder="R$ 0,00">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-danger">VALOR PEDÁGIO</label>
+                        <input type="text" name="pedagio" class="form-control money" placeholder="R$ 0,00">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 p-4 pt-0">
+                <button type="submit" class="btn btn-primary w-100 fw-bold shadow-sm">SALVAR LANÇAMENTO</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{# MODAL GERENCIAR VEÍCULOS MANTIDO #}
+<div class="modal fade" id="modalGerenciar" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg bg-white border-0">
+            <div class="modal-header bg-dark text-white border-0">
+                <h5 class="modal-title fw-bold"><i class="bi bi-gear-fill"></i> Gerenciar Frota</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4 text-dark">
+                <h6 class="fw-bold border-bottom pb-2 mb-3 text-muted"><i class="bi bi-truck"></i> Veículos Cadastrados</h6>
+                <form action="{{ url_for('combustiveis.novo_veiculo') }}" method="POST" class="mb-4">
+                    <div class="input-group">
+                        <input type="text" name="placa" class="form-control" placeholder="Placa" required>
+                        <input type="text" name="modelo" class="form-control" placeholder="Modelo" required>
+                        <button class="btn btn-success" type="submit"><i class="bi bi-plus-lg"></i></button>
+                    </div>
+                </form>
+                <div class="list-group list-group-flush border rounded" style="max-height: 250px; overflow-y: auto;">
+                    {% for v in veiculos %}
+                    <div class="list-group-item d-flex justify-content-between align-items-center py-2">
+                        <span class="text-dark small"><strong>{{ v.placa }}</strong> - {{ v.modelo }}</span>
+                        <div>
+                            <button type="button" class="btn btn-link text-warning p-0 me-2" data-bs-toggle="modal" data-bs-target="#modalEditarVeiculo{{ v.id }}">
+                                <i class="bi bi-pencil-square"></i>
+                            </button>
+                            <form action="{{ url_for('combustiveis.excluir_veiculo', id=v.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Excluir veículo?')">
+                                <button type="submit" class="btn btn-link text-danger p-0">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# MODAIS DE EDIÇÃO DE VEÍCULO #}
+{% for v in veiculos %}
+<div class="modal fade" id="modalEditarVeiculo{{ v.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="{{ url_for('combustiveis.editar_veiculo', id=v.id) }}" method="POST" class="modal-content shadow-lg bg-white border-0">
+            <div class="modal-header bg-warning text-dark border-0">
+                <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square"></i> Editar Veículo</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4 text-dark">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-muted">PLACA</label>
+                        <input type="text" name="placa" class="form-control" value="{{ v.placa }}" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-muted">MODELO</label>
+                        <input type="text" name="modelo" class="form-control" value="{{ v.modelo }}" required>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 p-4 pt-0">
+                <button type="submit" class="btn btn-warning w-100 fw-bold shadow-sm">SALVAR ALTERAÇÕES</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endfor %}
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script>
+    $(document).ready(function() {
+        // Máscara de moeda
+        $(document).on('input', '.money', function() {
+            let v = this.value.replace(/\D/g, "");
+            v = (v / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            this.value = v;
+        });
+
+        // Atualiza o input oculto de 'aba_id' quando clica em uma aba de veículo
+        $('.tab-veiculo-btn').on('shown.bs.tab', function (e) {
+            var veiculoId = $(e.target).data('veiculo-id');
+            $('#input_aba_ativa').val(veiculoId);
+        });
+
+        // Força o preenchimento do input se não houver aba inicial definida
+        if (!$('#input_aba_ativa').val()) {
+            var primeiraAba = $('.tab-veiculo-btn').first().data('veiculo-id');
+            if (primeiraAba) {
+                $('#input_aba_ativa').val(primeiraAba);
+            }
+        }
+    });
+</script>
+{% endblock %}

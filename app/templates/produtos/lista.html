@@ -1,0 +1,253 @@
+{% extends 'base.html' %}
+{% from 'produtos/_precificacao.html' import campos_precificacao %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold"><i class="bi bi-box-seam"></i> Catálogo Unificado de Peças e Serviços</h2>
+        <button class="btn btn-primary shadow fw-bold" data-bs-toggle="modal" data-bs-target="#modalNovoItem">
+            <i class="bi bi-plus-circle"></i> Novo Item
+        </button>
+    </div>
+
+    {# BLOCO DE BUSCA E FILTROS CORRIGIDO: Agora dentro de um <form> com names #}
+    <div class="card shadow-sm mb-4 bg-light border-0">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('produtos.listar') }}" class="row g-3 align-items-end">
+                <div class="col-md-5">
+                    <label class="form-label small fw-bold text-uppercase text-muted">Pesquisar no Catálogo</label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-white border-primary text-primary"><i class="bi bi-search"></i></span>
+                        <input type="text" name="q" class="form-control border-primary" 
+                               placeholder="Digite a descrição ou o ID (ex: #10)..." 
+                               value="{{ termo_sel or '' }}">
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold text-uppercase text-muted">Filtrar por Categoria</label>
+                    <select name="categoria" class="form-select border-primary">
+                        <option value="">Exibir Tudo (Peças e Serviços)</option>
+                        <option value="Peça" {% if categoria_sel == 'Peça' %}selected{% endif %}>Apenas Peças</option>
+                        <option value="Serviço" {% if categoria_sel == 'Serviço' %}selected{% endif %}>Apenas Serviços / Mão de Obra</option>
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary w-100 fw-bold shadow-sm">
+                        <i class="bi bi-filter"></i> FILTRAR
+                    </button>
+                    <a href="{{ url_for('produtos.listar') }}" class="btn btn-outline-secondary w-100 fw-bold">
+                        <i class="bi bi-eraser"></i> LIMPAR
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {# TABELA UNIFICADA #}
+    <div class="card shadow border-0">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table id="tabela-unificada" class="table table-hover mb-0 w-100 text-center">
+                    <thead class="table-dark">
+                        <tr>
+                            <th style="width: 80px;">ID</th>
+                            <th style="width: 120px;">Categoria</th>
+                            <th class="text-start">Descrição do Item</th>
+                            <th>Saldo</th>
+                            <th>Valor de custo</th>
+                            <th>% de venda</th>
+                            <th style="width: 150px;">Valor de venda</th>
+                            <th class="text-center no-export" style="width: 120px;">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in itens %}
+                        <tr class="align-middle">
+                            <td class="text-muted fw-bold">#{{ item.id }}</td>
+                            <td>
+                                {% if item.tipo == 'peca' %}
+                                    <span class="badge bg-info text-dark w-100">Peça</span>
+                                {% else %}
+                                    <span class="badge bg-primary w-100">Serviço</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-start">
+                                <div class="fw-bold text-dark text-uppercase">{{ item.descricao }}</div>
+                                {% if item.tipo == 'peca' %}
+                                <small class="text-muted">Mínimo: {{ item.estoque_minimo|int }} {{ item.unidade_medida }}</small>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if item.tipo == 'peca' %}
+                                    {# CORREÇÃO AQUI: Alterado de <= para < #}
+                                    <span class="fw-bold {% if item.quantidade_atual < item.estoque_minimo %}text-danger{% else %}text-dark{% endif %}">
+                                        {{ item.quantidade_atual|int }} {{ item.unidade_medida }}
+                                    </span>
+                                {% else %}
+                                    <span class="text-muted">--</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ item.valor_custo | moeda if item.tipo == 'peca' and item.valor_custo is not none else '—' }}</td>
+                            <td>{{ ('%.2f' | format(item.percentual_venda)).replace('.', ',') ~ '%' if item.tipo == 'peca' and item.percentual_venda is not none else '—' }}</td>
+                            <td class="fw-bold {{ 'text-success' if item.tipo == 'peca' else 'text-primary' }}">
+                                {{ item.valor_unitario | moeda }}
+                            </td>
+                            <td class="text-center">
+                                <div class="btn-group">
+                                    <button class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#modalEditar{{ item.id }}" title="Editar">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <form action="{{ url_for('produtos.excluir', id=item.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Remover este item?')">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Excluir">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# MODAL NOVO ITEM #}
+<div class="modal fade" id="modalNovoItem" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-lg">
+        <form action="{{ url_for('produtos.novo') }}" method="POST" class="modal-content" data-precificacao data-tipo="peca">
+            <div class="modal-header bg-secondary text-white">
+                <h5 class="modal-title fw-bold">Novo Registro no Catálogo</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-dark">
+                <div class="row g-3">
+                    <div class="col-md-12">
+                        <label class="form-label fw-bold">Tipo de Registro</label>
+                        <select name="tipo" id="novo_tipo" class="form-select border-primary" required>
+                            <option value="peca">Peça (Produto Físico)</option>
+                            <option value="servico">Serviço (Mão de Obra)</option>
+                        </select>
+                    </div>
+                    {{ campos_precificacao() }}
+                    <div class="col-md-12">
+                        <label class="form-label fw-bold">Descrição</label>
+                        <input type="text" name="descricao" class="form-control" placeholder="Ex: FILTRO DE ÓLEO, MÃO DE OBRA MOTOR..." required>
+                    </div>
+                    <div class="col-md-4 estoque-field">
+                        <label class="form-label fw-bold text-danger">Unidade</label>
+                        <select name="unidade_medida" class="form-select border-danger">
+                            <option value="UN">Unidade (UN)</option>
+                            <option value="LT">Litros (LT)</option>
+                            <option value="KG">Quilos (KG)</option>
+                            <option value="MT">Metros (MT)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 estoque-field">
+                        <label class="form-label fw-bold text-danger">Estoque Mínimo</label>
+                        <input type="number" name="estoque_minimo" class="form-control border-danger" value="0">
+                    </div>
+                    <div class="col-md-4 estoque-field">
+                        <label class="form-label fw-bold text-danger">Saldo Inicial</label>
+                        <input type="number" name="quantidade_inicial" class="form-control border-danger" value="0">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="submit" class="btn btn-primary w-100 fw-bold">CADASTRAR ITEM</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{# MODAIS DE EDIÇÃO #}
+{% for item in itens %}
+<div class="modal fade" id="modalEditar{{ item.id }}" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-lg">
+        <form action="{{ url_for('produtos.editar', id=item.id) }}" method="POST" class="modal-content text-dark" data-precificacao data-tipo="{{ item.tipo }}">
+            <div class="modal-header bg-secondary text-white">
+                <h5 class="modal-title fw-bold">Editar Registro #{{ item.id }}</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-md-12">
+                        <label class="form-label fw-bold">Descrição</label>
+                        <input type="text" name="descricao" class="form-control" value="{{ item.descricao }}" required>
+                    </div>
+                    {{ campos_precificacao(item) }}
+                    {% if item.tipo == 'peca' %}
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">Unidade</label>
+                        <select name="unidade_medida" class="form-select">
+                            <option value="UN" {% if item.unidade_medida == 'UN' %}selected{% endif %}>UN</option>
+                            <option value="LT" {% if item.unidade_medida == 'LT' %}selected{% endif %}>LT</option>
+                            <option value="KG" {% if item.unidade_medida == 'KG' %}selected{% endif %}>KG</option>
+                            <option value="MT" {% if item.unidade_medida == 'MT' %}selected{% endif %}>MT</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">Estoque Mínimo</label>
+                        <input type="number" name="estoque_minimo" class="form-control" value="{{ item.estoque_minimo|int }}">
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="submit" class="btn btn-warning w-100 fw-bold">SALVAR ALTERAÇÕES</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endfor %}
+
+{# SCRIPTS #}
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
+<script src="https://code.jquery.com/jquery-3.7.0.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+
+<script>
+(function($) { $(document).ready(function() {
+    // DataTables apenas para paginação e ordenação local
+    var table = $('#tabela-unificada').DataTable({
+        // Tradução local: a tabela não depende do download de um arquivo de idioma.
+        language: {
+            emptyTable: 'Nenhuma peça ou serviço encontrado.',
+            zeroRecords: 'Nenhum item encontrado para os filtros informados.',
+            info: 'Mostrando _START_ a _END_ de _TOTAL_ itens',
+            infoEmpty: 'Mostrando 0 a 0 de 0 itens',
+            infoFiltered: '(filtrado de _MAX_ itens no total)',
+            infoPostFix: '',
+            lengthMenu: 'Mostrar _MENU_ itens',
+            search: 'Pesquisar:',
+            loadingRecords: 'Carregando...',
+            processing: 'Processando...',
+            thousands: '.',
+            decimal: ',',
+            paginate: {
+                first: 'Primeira',
+                previous: 'Anterior',
+                next: 'Próxima',
+                last: 'Última'
+            },
+            aria: {
+                sortAscending: ': ativar para ordenar em ordem crescente',
+                sortDescending: ': ativar para ordenar em ordem decrescente'
+            }
+        },
+        dom: 'rtip',
+        pageLength: 20,
+        order: [[2, 'asc']]
+    });
+
+}); })(jQuery);
+</script>
+<script src="{{ url_for('static', filename='js/precificacao.js') }}"></script>
+
+<style>
+    .badge { min-width: 85px; }
+    .estoque-field { display: block; }
+</style>
+{% endblock %}

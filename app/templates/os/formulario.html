@@ -1,0 +1,771 @@
+{% extends 'base.html' %}
+
+{% block content %}
+{# Variáveis de controle para bloquear a edição de OS já concluídas ou canceladas #}
+{% set esta_cancelada = True if os and os.status == 'Cancelada' else False %}
+{% set esta_finalizada = True if os and os.status == 'Finalizada' else False %}
+{% set esta_bloqueada = True if esta_cancelada or esta_finalizada else False %}
+{% set bloqueado = 'readonly' if esta_bloqueada else '' %} 
+{% set disabled = 'disabled' if esta_bloqueada else '' %}
+
+<div class="container-fluid">
+    {% if os and os.reaberta_em %}
+    <div class="alert alert-info">
+        <strong>Fechamento anterior à última reabertura:</strong>
+        {{ os.data_finalizacao_anterior.strftime('%d/%m/%Y') if os.data_finalizacao_anterior else 'Data não registrada' }}.
+        <span class="d-block small">Data de referência do relatório financeiro. Última reabertura em {{ os.reaberta_em.strftime('%d/%m/%Y às %H:%M') }}.</span>
+        {% if possui_vinculos %}
+        <hr><p class="mb-0">Esta OS possui recebíveis, despesas ou comissões em folha. Confira os lançamentos após editar; seus valores não são atualizados automaticamente.</p>
+        {% endif %}
+    </div>
+    {% endif %}
+    {# Alerta de OS Cancelada #}
+    {% if esta_cancelada %}
+    <div class="alert alert-danger shadow-sm border-start border-5 border-danger mb-4 text-start">
+        <div class="d-flex align-items-center">
+            <i class="bi bi-x-octagon-fill fs-2 me-3"></i>
+            <div>
+                <h5 class="fw-bold mb-1">ORDEM DE SERVIÇO CANCELADA</h5>
+                <p class="mb-1"><strong>Motivo:</strong> {{ os.motivo_cancelamento }}</p>
+                <small class="text-uppercase fw-bold text-muted">
+                    Cancelada por: {{ os.cancelado_por.nome if os.cancelado_por else 'Sistema' }}
+                </small>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {# Alerta de OS Finalizada #}
+    {% if esta_finalizada %}
+    <div class="alert alert-success shadow-sm border-start border-5 border-success mb-4 text-start">
+        <div class="d-flex align-items-center">
+            <i class="bi bi-check-circle-fill fs-2 me-3"></i>
+            <div>
+                <h5 class="fw-bold mb-1">ORDEM DE SERVIÇO FINALIZADA</h5>
+                <p class="mb-0">Esta ordem de serviço já foi concluída e fechada. Para editar, um Master/Admin deve usar Reabrir OS na listagem.</p>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="card shadow mb-4 text-dark text-start">
+        <div class="card-header py-3 {% if esta_cancelada %}bg-secondary{% elif esta_finalizada %}bg-success{% else %}bg-primary{% endif %} text-white d-flex justify-content-between align-items-center">
+            <h5 class="m-0 fw-bold">
+                <i class="bi bi-file-earmark-plus"></i> 
+                {% if os %} 
+                    {% if esta_cancelada %} Visualizar OS Cancelada #{{ os.id }} 
+                    {% elif esta_finalizada %} Visualizar OS Finalizada #{{ os.id }} 
+                    {% else %} Editar Ordem de Serviço #{{ os.id }} {% endif %}
+                {% else %} 
+                    Nova Ordem de Serviço 
+                {% endif %}
+            </h5>
+            <span class="badge bg-light text-dark border">Toledo System v2.1</span>
+        </div>
+        <div class="card-body">
+            <form id="formOS" method="POST" action="{% if os %}{{ url_for('os.editar_os', id=os.id) }}{% else %}{{ url_for('os.nova_os') }}{% endif %}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                
+                {# CAMPO OCULTO: ID DO CLIENTE #}
+                <input type="hidden" name="cliente_id" id="cliente_id_hidden" value="{{ os.cliente_id if os else '' }}">
+
+                <div id="situacaoCadastro" class="alert alert-warning" role="status">
+                    <span id="textoPendencias">Selecione um cliente.</span>
+                    {% if current_user.tem_permissao('clientes') and not esta_bloqueada %}
+                    <button id="completarCadastro" type="button" class="btn btn-sm btn-outline-primary ms-2"  hidden>Completar cadastro</button>
+                    {% elif not current_user.tem_permissao('clientes') %}
+                    <span class="d-block">A regularização precisa ser realizada por um usuário autorizado.</span>
+                    {% endif %}
+                </div>
+                {# SEÇÃO: DADOS DO CLIENTE #}
+                <div class="row g-3 mb-4">
+                    <div class="col-md-2">
+                        <label class="form-label fw-bold text-primary small"><i class="bi bi-hash"></i> Busca Rápida (ID)</label>
+                        <input type="number" id="id_cliente_busca" class="form-control fw-bold bg-white border-primary" 
+                               placeholder="Cód." onblur="buscarClientePorID(this.value)" 
+                               value="{{ os.cliente_id if os else '' }}" 
+                               {{ disabled }}>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">Nome do Cliente</label>
+                        <div class="input-group">
+                            <input type="text" id="nome_cliente" class="form-control bg-light" 
+                                   value="{{ os.cliente.nome if os else '' }}" placeholder="Selecione um cliente..." readonly required>
+                            {% if not esta_bloqueada %}
+                            <button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#modalBuscaCliente" title="Buscar Cliente">
+                                <i class="bi bi-search"></i>
+                            </button>
+                            {% if current_user.tem_permissao("clientes") %}
+                            <button class="btn btn-success" type="button" id="novoCadastroCliente" title="Novo Cadastro">
+                                <i class="bi bi-person-plus-fill"></i> Novo
+                            </button>
+                            {% endif %}
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold">CPF/CNPJ</label>
+                        <input type="text" id="doc_cliente" class="form-control bg-light" 
+                               value="{{ os.cliente.rg_cnpj if os else '' }}" placeholder="---" readonly>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold">WhatsApp/Celular</label>
+                        <input type="text" id="tel_cliente" class="form-control bg-light" 
+                               value="{{ os.cliente.celular if os else '' }}" placeholder="---" readonly>
+                    </div>
+                    
+                    {# CORREÇÃO: Ajuste de Grid do Bootstrap (removido col-md-1.5) #}
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">Veículo / Motor</label>
+                        <input type="text" name="veiculo_motor" id="veiculo_motor" class="form-control" 
+                               value="{{ os.veiculo_motor if os else '' }}" placeholder="Ex: Toyota Hilux / MWM 2.8 Turbo" required {{ bloqueado }}>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-bold">Placa</label>
+                        <input type="text" name="placa" id="veiculo_placa" class="form-control text-uppercase" 
+                               value="{{ os.veiculo.placa if os else '' }}" placeholder="AAA-0000" required {{ bloqueado }}>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-bold">KM Atual</label>
+                        <input type="number" name="km" class="form-control" 
+                               value="{{ os.km_atual if os else '' }}" placeholder="00000" required {{ bloqueado }}>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-bold text-primary small">Data de Emissão</label>
+                        <input type="date" name="data_entrega" class="form-control border-primary" 
+                               value="{{ os.data_entrega_prevista if os else data_padrao }}" required {{ bloqueado }}>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-bold text-primary small">Data de Saída</label>
+                        <input type="date" name="data_saida" class="form-control border-primary"
+                               value="{{ os.data_saida_veiculo if os and os.data_saida_veiculo else '' }}" {{ bloqueado }}>
+                    </div>
+                </div>
+
+                {# SEÇÃO: FILIAL RESPONSÁVEL #}
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold text-primary"><i class="bi bi-buildings"></i> Filial Responsável</label>
+                        <select name="filial" class="form-select border-primary fw-bold" required {{ disabled }}>
+                            <option value="toledo" {% if not os or os.filial == 'toledo' %}selected{% endif %}>Toledo (matriz)</option>
+                            <option value="norte" {% if os and os.filial == 'norte' %}selected{% endif %}>Unidade Norte</option>
+                            <option value="sul" {% if os and os.filial == 'sul' %}selected{% endif %}>Unidade Sul</option>
+                        </select>
+                    </div>
+                </div>
+
+                <hr class="my-4">
+
+                {# --- ITENS DA OS EM DUAS COLUNAS LADO A LADO --- #}
+                <div class="row g-4 mb-4">
+                    {# COLUNA DE PEÇAS #}
+                    <div class="col-md-6">
+                        <div class="card border-0 bg-light h-100 shadow-sm">
+                            <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-2">
+                                <h6 class="mb-0 fw-bold small text-uppercase">Peças / Materiais</h6>
+                                {% if not esta_bloqueada %}
+                                <button type="button" class="btn btn-sm btn-outline-light" onclick="addLinha('peca')"><i class="bi bi-plus"></i></button>
+                                {% endif %}
+                            </div>
+                            <div class="card-body p-0">
+                                <table class="table table-sm table-bordered mb-0">
+                                    <thead class="table-secondary small text-uppercase">
+                                        <tr>
+                                            <th>Descrição</th>
+                                            <th style="width: 70px;">Qtd</th>
+                                            <th style="width: 100px;">Valor</th>
+                                            <th style="width: 40px;"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="corpo-pecas"></tbody>
+                                </table>
+                            </div>
+                            <div class="card-footer py-2 border-0 bg-white">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="small fw-bold text-muted">SUBTOTAL PEÇAS:</span>
+                                    <input type="text" id="total_pecas" name="total_pecas" class="form-control form-control-sm fw-bold border-0 bg-transparent text-end p-0" value="R$ 0,00" readonly style="width: 120px;">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# COLUNA DE MÃO DE OBRA #}
+                    <div class="col-md-6">
+                        <div class="card border-0 bg-light h-100 shadow-sm">
+                            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center py-2">
+                                <h6 class="mb-0 fw-bold small text-uppercase">Mão de Obra / Serviços</h6>
+                                {% if not esta_bloqueada %}
+                                <button type="button" class="btn btn-sm btn-outline-light" onclick="addLinha('servico')"><i class="bi bi-plus"></i></button>
+                                {% endif %}
+                            </div>
+                            <div class="card-body p-0">
+                                <table class="table table-sm table-bordered mb-0">
+                                    <thead class="table-secondary small text-uppercase">
+                                        <tr>
+                                            <th>Descrição</th>
+                                            <th style="width: 70px;">Qtd</th>
+                                            <th style="width: 100px;">Valor</th>
+                                            <th style="width: 40px;"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="corpo-servicos"></tbody>
+                                </table>
+                            </div>
+                            <div class="card-footer py-2 border-0 bg-white">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="small fw-bold text-muted">SUBTOTAL M.O.:</span>
+                                    <input type="text" id="mao_obra" name="total_mao_obra" class="form-control form-control-sm fw-bold border-0 bg-transparent text-end p-0" value="R$ 0,00" readonly style="width: 120px;">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {# TOTAIS E DESCONTOS #}
+                <div class="row justify-content-end mb-4 align-items-center">
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold small text-muted mb-1">Desconto Peças</label>
+                        <input type="text" id="desconto_pecas" name="desconto_pecas" class="form-control form-control-lg fw-bold text-danger text-end" placeholder="R$ 0,00" value="{{ os.desconto_pecas | moeda if os else 'R$ 0,00' }}" oninput="formatarMoedaDinamica(this)" {{ bloqueado }}>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold small text-muted mb-1">Desconto M.O.</label>
+                        <input type="text" id="desconto_mao_de_obra" name="desconto_mao_de_obra" class="form-control form-control-lg fw-bold text-danger text-end" placeholder="R$ 0,00" value="{{ os.desconto_mao_de_obra | moeda if os else 'R$ 0,00' }}" oninput="formatarMoedaDinamica(this)" {{ bloqueado }}>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card {% if esta_cancelada %}bg-secondary{% elif esta_finalizada %}bg-success{% else %}bg-primary{% endif %} text-white border-0 p-3 shadow-sm text-center">
+                            <label class="form-label text-white fw-bold mb-1 small text-uppercase">Valor Total da OS</label>
+                            <input type="text" id="total_geral" name="total_geral" class="form-control fw-bold fs-3 bg-white text-primary text-center" readonly value="R$ 0,00">
+                        </div>
+                    </div>
+                </div>
+
+                <hr class="my-4">
+
+                {# PAGAMENTO E VENDEDOR #}
+                <div class="row g-3 mb-4">
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold">Forma de Pagamento</label>
+                        <select name="forma_pagamento" class="form-select" required {{ disabled }}>
+                            <option value="" disabled {% if not os %}selected{% endif %}>Selecione...</option>
+                            <option value="pix" {% if os and os.forma_pagamento == 'pix' %}selected{% endif %}>Pix</option>
+                            <option value="cartao_credito" {% if os and os.forma_pagamento == 'cartao_credito' %}selected{% endif %}>Cartão de Crédito</option>
+                            <option value="cartao_debito" {% if os and os.forma_pagamento == 'cartao_debito' %}selected{% endif %}>Cartão de Débito</option>
+                            <option value="boleto" {% if os and os.forma_pagamento == 'boleto' %}selected{% endif %}>Boleto</option>
+                            <option value="cheque" {% if os and os.forma_pagamento == 'cheque' %}selected{% endif %}>Cheque</option>
+                            <option value="dinheiro" {% if os and os.forma_pagamento == 'dinheiro' %}selected{% endif %}>Dinheiro</option>
+                        </select>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label fw-bold">Chave PIX ou Obs. Pagamento</label>
+                        <input type="text" name="chave_pix" class="form-control" value="{{ os.chave_pix if os else '' }}" placeholder="Chave ou detalhes..." required {{ bloqueado }}>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">Vendedor (Funcionário)</label>
+                                <select name="vendedor_funcionario_id" class="form-select" {{ disabled }}>
+                                    <option value="" {% if not os or (not os.vendedor_funcionario_id and not os.vendedor_nome) %}selected{% endif %}>Nenhum / Em branco</option>
+                                    {% if os and not os.vendedor_funcionario_id and os.vendedor_nome %}
+                                        <option value="" selected disabled>Legado: {{ os.vendedor_nome }}</option>
+                                    {% endif %}
+                                    {% for f in funcionarios %}
+                                    <option value="{{ f.id }}" {% if os and os.vendedor_funcionario_id == f.id %}selected{% endif %}>{{ f.nome }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold text-muted small">Criado por:</label>
+                                <input type="text" class="form-control bg-light" value="{{ os.vendedor.nome if os else current_user.nome }}" readonly>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label fw-bold">Observações Técnicas</label>
+                    <textarea name="observacoes" class="form-control" rows="3" required {{ bloqueado }} placeholder="Detalhes técnicos...">{{ os.observacoes_gerais if os else '' }}</textarea>
+                </div>
+
+                <div class="d-flex justify-content-between border-top pt-4">
+                    <a href="{{ url_for('os.listar_os') }}" class="btn btn-outline-secondary px-4">Voltar</a>
+                    <div class="d-flex gap-2">
+                        {% if not os %}
+                            <button type="submit" class="btn btn-success btn-lg px-5 shadow">Salvar OS</button>
+                        {% elif not esta_bloqueada %}
+                            <button type="button" class="btn btn-danger px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalCancelar">Cancelar OS</button>
+                            <button type="submit" class="btn btn-primary btn-lg px-5 shadow">Salvar Alterações</button>
+                        {% endif %}
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{# --- MODAL DE CANCELAMENTO RESTAURADO --- #}
+{% if os and not esta_bloqueada %}
+<div class="modal fade" id="modalCancelar" tabindex="-1">
+    <div class="modal-dialog text-dark">
+        <div class="modal-content">
+            <form action="{{ url_for('os.cancelar_os', id=os.id) }}" method="POST">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title fw-bold">Confirmar Cancelamento</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-start">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-danger">Motivo do Cancelamento</label>
+                        <textarea name="motivo_cancelamento" class="form-control" rows="4" required placeholder="Explique por que esta Ordem de Serviço está sendo cancelada..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-danger px-4">Efetuar Cancelamento</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{# --- MODAL BUSCA CLIENTE --- #}
+<div class="modal fade" id="modalBuscaCliente" tabindex="-1">
+    <div class="modal-dialog modal-lg text-dark">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title fw-bold"><i class="bi bi-search"></i> Selecionar Cliente Cadastrado</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">BUSCAR POR ID</label>
+                        <div class="input-group">
+                            <input type="number" id="inputBuscaId" class="form-control border-primary" placeholder="Cód. ID..." onkeyup="if(event.key === 'Enter') pesquisarClientes('id')">
+                            <button class="btn btn-primary" type="button" onclick="pesquisarClientes('id')">Buscar</button>
+                        </div>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label small fw-bold">BUSCAR POR NOME OU DOCUMENTO</label>
+                        <div class="input-group">
+                            <input type="text" id="inputBuscaTexto" class="form-control border-primary" placeholder="Nome, Fantasia, Razão ou CPF/CNPJ..." onkeyup="if(event.key === 'Enter') pesquisarClientes('texto')">
+                            <button class="btn btn-primary" type="button" onclick="pesquisarClientes('texto')">Pesquisar</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover table-sm">
+                        <thead class="table-light"><tr><th>ID</th><th>Nome</th><th>Documento</th><th>Ação</th></tr></thead>
+                        <tbody id="resultadoBuscaCliente"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# --- MODAL CADASTRO RÁPIDO --- #}
+<div class="modal fade" id="modalNovoCliente" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-xl text-dark">
+        <div class="modal-content shadow-lg">
+            <div class="modal-header bg-secondary text-white">
+                <h5 class="modal-title fw-bold"><i class="bi bi-person-plus-fill"></i> <span id="tituloCadastroCliente">Pré-cadastro de cliente</span></h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body bg-light">
+                <p id="ajudaCadastroCliente" class="text-muted"></p><div id="erroCadastroCliente" class="alert alert-danger d-none" role="alert"></div>
+                <form id="formCadastroRapido" onsubmit="event.preventDefault(); salvarCadastroRapido();">
+                    <div class="row mb-4 align-items-end">
+                        <div class="col-md-4 text-start">
+                            <label class="form-label fw-bold">Tipo de Pessoa <span class="text-danger">*</span></label>
+                            <div class="btn-group w-100" role="group">
+                                <input type="radio" class="btn-check" name="tipo_pessoa" id="m_pessoaFisica" value="Fisica" checked onclick="alternarTipoModal('Fisica')">
+                                <label class="btn btn-outline-primary" for="m_pessoaFisica">Pessoa Física</label>
+                                <input type="radio" class="btn-check" name="tipo_pessoa" id="m_pessoaJuridica" value="Juridica" onclick="alternarTipoModal('Juridica')">
+                                <label class="btn btn-outline-primary" for="m_pessoaJuridica">Pessoa Jurídica</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label id="m_label_nome" class="form-label fw-bold">Nome Completo <span class="text-danger">*</span></label>
+                            <input type="text" name="nome" class="form-control border-primary" required>
+                        </div>
+                        <div id="m_div_fantasia" class="col-md-6 d-none">
+                            <label class="form-label fw-bold">Nome Fantasia <span class="text-danger">*</span></label>
+                            <input type="text" name="nome_fantasia" id="m_nome_fantasia" class="form-control border-primary">
+                        </div>
+                        <div class="col-md-3">
+                            <label id="m_label_doc1" class="form-label fw-bold">CPF <span class="text-danger">*</span></label>
+                            <input type="text" name="rg_cnpj" id="m_doc_principal" class="form-control border-primary" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label id="m_label_doc2" class="form-label fw-bold">RG <span class="text-danger">*</span></label>
+                            <input type="text" name="cpf_ie" id="m_doc_secundario" class="form-control border-primary" required>
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-4 text-start">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">E-mail <span class="text-danger">*</span></label>
+                            <input type="email" name="email" class="form-control border-primary" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Celular (WhatsApp) <span class="text-danger">*</span></label>
+                            <input type="text" name="celular" id="m_tel_celular" class="form-control border-primary" maxlength="15" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Telefone Fixo <span class="text-danger">*</span></label>
+                            <input type="text" name="telefone" id="m_tel_fixo" class="form-control border-primary" maxlength="14" required>
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-2">
+                            <label class="form-label fw-bold">CEP <span class="text-danger">*</span></label>
+                            <input type="text" name="cep" id="m_cep" class="form-control border-primary" maxlength="9" onblur="buscarEnderecoModal()" required>
+                            <small id="m_cep_status" class="text-muted"></small>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold">Endereço <span class="text-danger">*</span></label>
+                            <input type="text" name="endereco" id="m_endereco" class="form-control border-primary" required>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label fw-bold">Bairro <span class="text-danger">*</span></label>
+                            <input type="text" name="bairro" id="m_bairro" class="form-control border-primary" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold">Cidade <span class="text-danger">*</span></label>
+                            <input type="text" name="cidade" id="m_cidade" class="form-control border-primary" required>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label fw-bold">Estado (UF) <span class="text-danger">*</span></label>
+                            <input type="text" name="estado" id="m_estado" class="form-control border-primary" maxlength="2" required>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer border-top pt-3">
+                <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary btn-lg px-5 shadow" onclick="salvarCadastroRapido()">
+                    <i class="bi bi-save"></i> SALVAR E SELECIONAR
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# --- MODAL BUSCA DE ITENS --- #}
+<div class="modal fade" id="modalBuscaItem" tabindex="-1">
+    <div class="modal-dialog modal-lg text-dark">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title fw-bold" id="tituloBuscaItem">Catálogo</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="itemTargetTipo">
+                <div class="input-group mb-3">
+                    <input type="text" id="inputPesquisaItem" class="form-control" placeholder="Pesquisar descrição..." onkeyup="if(event.key === 'Enter') pesquisarItens()">
+                    <button class="btn btn-primary" type="button" onclick="pesquisarItens()">Buscar</button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover table-sm text-center align-middle">
+                        <thead class="table-light"><tr><th class="text-start">Descrição</th><th>V. Unitário</th><th>Estoque</th><th>Ação</th></tr></thead>
+                        <tbody id="resultadoBuscaItem"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/os_cadastro_cliente.js') }}"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', () => atualizarPendencias({{ ({'id': os.cliente_id, 'campos_faltantes': os.cliente.pendencias_cadastro if os.cliente else ['Cliente válido vinculado']} if os else none)|tojson }}));
+    let linhaAtualBusca = null;
+    const isBloqueada = {{ 'true' if esta_bloqueada else 'false' }};
+
+    // --- FUNÇÕES DE CLIENTE ---
+    function alternarTipoModal(tipo) {
+        const isFisica = tipo === 'Fisica';
+        const labelNome = document.getElementById('m_label_nome');
+        const labelDoc1 = document.getElementById('m_label_doc1');
+        const labelDoc2 = document.getElementById('m_label_doc2');
+        const inputFantasia = document.getElementById('m_nome_fantasia');
+        const inputDoc1 = document.getElementById('m_doc_principal');
+        const inputDoc2 = document.getElementById('m_doc_secundario');
+        
+        labelNome.innerText = isFisica ? 'Nome Completo *' : 'Razão Social *';
+        labelDoc1.innerText = (isFisica ? 'CPF' : 'CNPJ') + (clienteEmEdicao ? ' *' : '');
+        labelDoc2.innerText = (isFisica ? 'RG' : 'Inscrição Estadual') + (clienteEmEdicao ? ' *' : '');
+        
+        inputDoc1.maxLength = isFisica ? 14 : 18;
+        inputDoc2.maxLength = isFisica ? 12 : 14;
+        
+        const divFantasia = document.getElementById('m_div_fantasia');
+        if (isFisica) {
+            divFantasia.classList.add('d-none');
+            inputFantasia.removeAttribute('required');
+            inputFantasia.value = "PF"; 
+        } else {
+            divFantasia.classList.remove('d-none');
+            inputFantasia.required = Boolean(clienteEmEdicao);
+            inputFantasia.value = "";
+        }
+        inputDoc1.value = "";
+        inputDoc2.value = "";
+    }
+
+    function buscarEnderecoModal() {
+        const cep = document.getElementById('m_cep').value.replace(/\D/g, '');
+        const status = document.getElementById('m_cep_status');
+        if (cep.length === 8) {
+            status.innerHTML = '<i class="bi bi-hourglass-split"></i>...';
+            fetch(`https://viacep.com.br/ws/${cep}/json/`)
+                .then(res => res.json())
+                .then(data => {
+                    if (!data.erro) {
+                        document.getElementById('m_endereco').value = data.logradouro.toUpperCase();
+                        document.getElementById('m_bairro').value = data.bairro.toUpperCase();
+                        document.getElementById('m_cidade').value = data.localidade.toUpperCase();
+                        document.getElementById('m_estado').value = data.uf.toUpperCase();
+                        status.innerHTML = '';
+                    } else { status.innerText = "CEP não encontrado."; }
+                });
+        }
+    }
+
+    // --- FUNÇÕES DE BUSCA (SINCRONIZADAS) ---
+    function buscarClientePorID(id) {
+        if (!id) {
+            limparCamposCliente(); 
+            return;
+        }
+        const nomeInput = document.getElementById('nome_cliente');
+        const idOriginal = nomeInput.value;
+        nomeInput.value = "Consultando...";
+        fetch(`/clientes/api/get/${id}`).then(res => res.json()).then(c => {
+            if (c.erro) { alert("Cliente não encontrado."); limparCamposCliente(); }
+            else if (c.ativo === false) { alert("Atenção: Cliente INATIVO. Não é possível vinculá-lo."); limparCamposCliente(); }
+            else { selecionarCliente(c); }
+        }).catch(() => { alert("Erro de comunicação."); nomeInput.value = idOriginal; });
+    }
+
+    function limparCamposCliente() {
+        atualizarPendencias(null);
+        document.getElementById('nome_cliente').value = "";
+        document.getElementById('id_cliente_busca').value = "";
+        document.getElementById('cliente_id_hidden').value = ""; 
+        document.getElementById('doc_cliente').value = "";
+        document.getElementById('tel_cliente').value = "";
+    }
+
+    function pesquisarClientes(tipo) {
+        let url = '/clientes/api/buscar?incluir_inativos=false';
+        if (tipo === 'id') { url += `&id=${document.getElementById('inputBuscaId').value}`; } 
+        else { url += `&q=${document.getElementById('inputBuscaTexto').value}`; }
+        const tabela = document.getElementById('resultadoBuscaCliente');
+        tabela.innerHTML = '<tr><td colspan="4" class="text-center">Buscando...</td></tr>';
+        fetch(url).then(res => res.json()).then(dados => {
+            tabela.innerHTML = '';
+            dados.forEach(c => {
+                const tr = document.createElement('tr');
+                const textos = [`#${c.id}`, c.nome + (c.cadastro_completo ? '' : ' — Cadastro pendente'), c.rg_cnpj || '-'];
+                textos.forEach((texto, i) => {
+                    const td = document.createElement('td'); td.textContent = texto; tr.appendChild(td);
+                    if (i === 1 && c.nome_fantasia && c.nome_fantasia !== c.nome && c.nome_fantasia !== 'PF - ' + c.nome) {
+                        const fantasia = document.createElement('div');
+                        fantasia.className = 'small text-muted'; fantasia.textContent = c.nome_fantasia;
+                        td.appendChild(fantasia);
+                    }
+                });
+                const td = document.createElement('td');
+                const botao = document.createElement('button');
+                botao.type = 'button'; botao.className = 'btn btn-sm btn-success';
+                botao.textContent = 'Selecionar'; botao.onclick = () => selecionarCliente(c);
+                td.appendChild(botao); tr.appendChild(td);
+                tabela.appendChild(tr);
+            });
+        });
+    }
+
+    function selecionarCliente(c) {
+        atualizarPendencias(c);
+        document.getElementById('cliente_id_hidden').value = c.id;
+        document.getElementById('id_cliente_busca').value = c.id;
+        
+        document.getElementById('nome_cliente').value = c.nome;
+        document.getElementById('doc_cliente').value = c.rg_cnpj || '';
+        document.getElementById('tel_cliente').value = c.celular || '';
+        if (c.veiculo_modelo) {
+            document.getElementById('veiculo_motor').value = c.veiculo_modelo + (c.motor ? " / " + c.motor : "");
+            document.getElementById('veiculo_placa').value = c.veiculo_placa || "";
+        }
+        
+        const modalEl = document.getElementById('modalBuscaCliente');
+        const modal = bootstrap.Modal.getInstance(modalEl);
+        if (modal) modal.hide();
+    }
+
+    // --- LÓGICA DE ITENS (ADAPTADA PARA MODO BLOQUEADO) ---
+    function addLinha(tipo) {
+        const corpoId = (tipo === 'peca') ? 'corpo-pecas' : 'corpo-servicos';
+        const corpo = document.getElementById(corpoId);
+        const tr = document.createElement('tr');
+        
+        const btnBusca = isBloqueada ? '' : `<button class="btn btn-outline-secondary" type="button" onclick="abrirBuscaItem(this, '${tipo}')"><i class="bi bi-search"></i></button>`;
+        const btnTrash = isBloqueada ? '' : `<button type="button" class="btn btn-sm text-danger border-0" onclick="this.closest('tr').remove(); calcularTotais()"><i class="bi bi-trash"></i></button>`;
+        const attrReady = isBloqueada ? 'readonly' : '';
+
+        tr.innerHTML = `
+            <td>
+                <input type="hidden" name="item_tipo[]" value="${tipo}">
+                <input type="hidden" name="item_id[]" value="">
+                <div class="input-group input-group-sm">
+                    <input type="text" name="item_descricao[]" class="form-control" ${attrReady} required>
+                    ${btnBusca}
+                </div>
+            </td>
+            <td><input type="number" name="item_quantidade[]" class="form-control form-control-sm qtd" value="1" step="0.01" min="0.01" oninput="calcularTotais()" ${attrReady} required></td>
+            <td><input type="text" name="item_valor[]" class="form-control form-control-sm money valor-unit" value="R$ 0,00" oninput="formatarMoedaDinamica(this)" ${attrReady} required></td>
+            <td class="text-center">${btnTrash}</td>`;
+        
+        corpo.appendChild(tr);
+    }
+
+    function formatarMoedaDinamica(input) {
+        let v = input.value.replace(/\D/g, "");
+        input.value = (v / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        calcularTotais();
+    }
+
+    function calcularTotais() {
+        let somaPecas = 0, somaMO = 0;
+        document.querySelectorAll('#corpo-pecas tr').forEach(linha => {
+            const qtd = parseFloat(linha.querySelector('.qtd').value) || 0;
+            const vUnit = parseFloat(linha.querySelector('.valor-unit').value.replace(/\D/g, "")) / 100 || 0;
+            somaPecas += (qtd * vUnit);
+        });
+        document.querySelectorAll('#corpo-servicos tr').forEach(linha => {
+            const qtd = parseFloat(linha.querySelector('.qtd').value) || 0;
+            const vUnit = parseFloat(linha.querySelector('.valor-unit').value.replace(/\D/g, "")) / 100 || 0;
+            somaMO += (qtd * vUnit);
+        });
+        
+        const descontoPecas = parseFloat(document.getElementById('desconto_pecas').value.replace(/\D/g, "")) / 100 || 0;
+        const descontoMO = parseFloat(document.getElementById('desconto_mao_de_obra').value.replace(/\D/g, "")) / 100 || 0;
+        
+        document.getElementById('total_pecas').value = somaPecas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        document.getElementById('mao_obra').value = somaMO.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        
+        const totalGeral = (somaPecas - descontoPecas) + (somaMO - descontoMO);
+        document.getElementById('total_geral').value = totalGeral.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
+    function abrirBuscaItem(btn, tipo) {
+        linhaAtualBusca = btn.closest('tr');
+        document.getElementById('itemTargetTipo').value = tipo;
+        document.getElementById('tituloBuscaItem').innerText = tipo === 'peca' ? 'Catálogo de Peças' : 'Catálogo de Mão de Obra';
+        new bootstrap.Modal(document.getElementById('modalBuscaItem')).show();
+        pesquisarItens();
+    }
+
+    function pesquisarItens() {
+        const termo = document.getElementById('inputPesquisaItem').value;
+        const tipo = document.getElementById('itemTargetTipo').value;
+        fetch(`/produtos/api/buscar?q=${termo}&tipo=${tipo}`).then(res => res.json()).then(dados => {
+            const tabela = document.getElementById('resultadoBuscaItem');
+            tabela.innerHTML = '';
+            dados.forEach(item => {
+                const tr = document.createElement('tr');
+                const badgeEstoque = item.tipo === 'peca' ? `<span class="badge ${item.saldo <= 0 ? 'bg-danger' : 'bg-success'}">${item.saldo}</span>` : '--';
+                tr.innerHTML = `
+                    <td class="text-start text-uppercase fw-bold small">${item.descricao}</td>
+                    <td class="small">${item.valor.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'})}</td>
+                    <td>${badgeEstoque}</td>
+                    <td><button type="button" class="btn btn-sm btn-success py-0" onclick='selecionarItem(${JSON.stringify(item)})'>Selecionar</button></td>`;
+                tabela.appendChild(tr);
+            });
+        });
+    }
+
+    function selecionarItem(item) {
+        linhaAtualBusca.querySelector('input[name="item_descricao[]"]').value = item.descricao;
+        linhaAtualBusca.querySelector('.valor-unit').value = item.valor.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
+        bootstrap.Modal.getInstance(document.getElementById('modalBuscaItem')).hide();
+        calcularTotais();
+    }
+
+    document.addEventListener("DOMContentLoaded", function() {
+        // MÁSCARA CPF E CNPJ
+        document.getElementById('m_doc_principal').addEventListener('input', (e) => {
+            let v = e.target.value.replace(/\D/g, "");
+            const tipo = document.querySelector('input[name="tipo_pessoa"]:checked').value;
+            if (tipo === 'Fisica') {
+                v = v.slice(0, 11).replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+            } else {
+                v = v.slice(0, 14).replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d{1,2})$/, "$1-$2");
+            }
+            e.target.value = v;
+        });
+
+        // MÁSCARA RG E IE
+        document.getElementById('m_doc_secundario').addEventListener('input', (e) => {
+            let v = e.target.value.toUpperCase();
+            const tipo = document.querySelector('input[name="tipo_pessoa"]:checked').value;
+            if (tipo === 'Fisica') {
+                v = v.replace(/\D/g, "").slice(0, 9);
+                v = v.replace(/(\d{2})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+            } else {
+                v = v.replace(/[^a-zA-Z0-9]/g, "").slice(0, 14);
+            }
+            e.target.value = v;
+        });
+
+        // MÁSCARAS DE TELEFONE E CEP
+        const mMaskTel = (e) => {
+            let v = e.target.value.replace(/\D/g, "");
+            v = v.replace(/^(\d{2})(\d)/g, "($1) $2");
+            v = v.length > 13 ? v.replace(/(\d{5})(\d)/, "$1-$2") : v.replace(/(\d{4})(\d)/, "$1-$2");
+            e.target.value = v;
+        };
+        document.getElementById('m_tel_celular').addEventListener('input', mMaskTel);
+        document.getElementById('m_tel_fixo').addEventListener('input', mMaskTel);
+        
+        document.getElementById('m_cep').addEventListener('input', (e) => {
+            let v = e.target.value.replace(/\D/g, "");
+            e.target.value = v.replace(/^(\d{5})(\d)/, "$1-$2");
+        });
+
+        // Carregar itens existentes na OS
+        {% if os and os.os_itens %}
+            {% for item in os.os_itens %} 
+                (function() {
+                    addLinha('{{ item.tipo }}');
+                    let corpo = ( '{{ item.tipo }}' === 'peca' ) ? 'corpo-pecas' : 'corpo-servicos';
+                    let row = document.getElementById(corpo).lastElementChild;
+                    row.querySelector('input[name="item_id[]"]').value = '{{ item.id }}';
+                    row.querySelector('input[name="item_descricao[]"]').value = {{ item.descricao | tojson | safe }};
+                    row.querySelector('input[name="item_quantidade[]"]').value = "{{ item.quantidade }}";
+                    let vUnit = parseFloat("{{ item.valor_unitario }}".replace(',', '.')) || 0;
+                    row.querySelector('.valor-unit').value = vUnit.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                })();
+            {% endfor %}
+            calcularTotais();
+        {% endif %}
+    });
+</script>
+
+<style>
+    .table-sm td { vertical-align: middle; }
+    .money { text-align: right; }
+    
+    /* CORREÇÃO DA OPÇÃO B: Esconder setas (spinners) dos campos numéricos */
+    input[type=number]::-webkit-inner-spin-button, 
+    input[type=number]::-webkit-outer-spin-button { 
+        -webkit-appearance: none; 
+        margin: 0; 
+    }
+    input[type=number] {
+        -moz-appearance: textfield; /* Para o navegador Firefox */
+    }
+</style>
+{% endblock %}

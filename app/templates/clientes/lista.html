@@ -1,0 +1,179 @@
+{% extends 'base.html' %}
+
+{% block content %}
+{# O formulário GET engloba toda a página para enviar os dados para a URL #}
+<form method="GET" action="{{ url_for('clientes.listar') }}" id="formFiltros">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold"><i class="bi bi-people"></i> Gerenciar Clientes</h2>
+        <a href="{{ url_for('clientes.novo') }}" class="btn btn-primary shadow">
+            <i class="bi bi-person-plus"></i> Novo Cliente
+        </a>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-body bg-light">
+            <div class="row align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-uppercase text-muted">Filtrar por Categoria</label>
+                    <select name="tipo" id="filtro_tipo" class="form-select border-primary">
+                        <option value="">Todas as Categorias</option>
+                        <option value="Fisica" {% if filtros.tipo == 'Fisica' %}selected{% endif %}>Pessoa Física</option>
+                        <option value="Juridica" {% if filtros.tipo == 'Juridica' %}selected{% endif %}>Pessoa Jurídica</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-uppercase text-muted">Filtrar por Status</label>
+                    <select name="status" id="filtro_status" class="form-select border-primary">
+                        <option value="">Todos os Status</option>
+                        <option value="Ativo" {% if filtros.status == 'Ativo' %}selected{% endif %}>Apenas Ativos</option>
+                        <option value="Inativo" {% if filtros.status == 'Inativo' %}selected{% endif %}>Apenas Inativos</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-uppercase text-muted">Busca Rápida por ID</label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-white"><i class="bi bi-hash"></i></span>
+                        {# Removido o atributo name e alterado para type="text" para não bugar a cópia do JS #}
+                        <input type="text" id="busca_id_direta" class="form-control border-primary" 
+                               placeholder="Cód. + Enter" value="{{ filtros.cliente_id or '' }}">
+                    </div>
+                </div>
+                <div class="col-md-3 d-flex gap-2 mt-3 mt-md-0">
+                    <button type="submit" class="btn btn-primary w-100 fw-bold shadow-sm">
+                        <i class="bi bi-search"></i> Filtrar
+                    </button>
+                    {# O botão de limpar reseta a URL apagando os filtros #}
+                    <a href="{{ url_for('clientes.listar') }}" class="btn btn-outline-secondary w-100">
+                        Limpar
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow border-0">
+        <div class="card-body p-0">
+            <table id="tabela-clientes" class="table table-hover mb-0">
+                <thead class="table-dark">
+                    <tr>
+                        <th style="width: 80px;">ID</th>
+                        <th style="width: 100px;">Status</th>
+                        <th>Nome / Razão Social</th>
+                        <th>Tipo</th>
+                        <th>CPF / CNPJ</th>
+                        <th>WhatsApp / Celular</th>
+                        <th>Cidade</th>
+                        <th class="text-center no-search">Ações</th>
+                    </tr>
+                    <tr class="search-row bg-secondary">
+                        {# Adicionado o name="cliente_id" aqui para ser a fonte oficial do formulário #}
+                        <th><input type="text" name="cliente_id" id="busca_id_coluna" value="{{ filtros.cliente_id or '' }}" class="form-control form-control-sm" placeholder="ID..."></th>
+                        <th></th>
+                        <th><input type="text" name="nome" value="{{ filtros.nome or '' }}" class="form-control form-control-sm" placeholder="Nome / Razão Social / Fantasia..." aria-label="Buscar por nome, razão social ou nome fantasia"></th>
+                        <th></th>
+                        <th><input type="text" name="doc" value="{{ filtros.doc or '' }}" class="form-control form-control-sm" placeholder="Doc..."></th>
+                        <th><input type="text" name="tel" value="{{ filtros.tel or '' }}" class="form-control form-control-sm" placeholder="Tel..."></th>
+                        <th><input type="text" name="cidade" value="{{ filtros.cidade or '' }}" class="form-control form-control-sm" placeholder="Cidade..."></th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if clientes %}
+                        {% for cliente in clientes %}
+                        <tr class="{% if not cliente.ativo %}table-light opacity-75{% endif %}">
+                            
+                            <td class="text-muted fw-bold">#{{ cliente.id }}</td>
+                            
+                            <td>
+                                {% if cliente.ativo %}
+                                    <span class="badge bg-success text-uppercase">Ativo</span>
+                                {% else %}
+                                    <span class="badge bg-danger text-uppercase">Inativo</span>
+                                {% endif %}
+                            </td>
+                            
+                            <td>
+                                <strong class="{% if not cliente.ativo %}text-decoration-line-through text-muted{% endif %}">
+                                    {{ cliente.nome }}
+                                </strong>
+                            </td>
+                            
+                            <td>
+                                {% if cliente.tipo_pessoa == 'Fisica' %}
+                                    <span class="badge bg-warning text-dark">Física</span>
+                                {% else %}
+                                    <span class="badge bg-primary">Jurídica</span>
+                                {% endif %}
+                            </td>
+                            
+                            <td>{{ cliente.rg_cnpj | formata_doc if cliente.rg_cnpj else '-' }}{% if cliente.pendencias_cadastro %}<span class="badge bg-warning text-dark d-block">Cadastro pendente</span>{% endif %}</td>
+                            <td>{{ cliente.celular | formata_tel if cliente.celular else '-' }}</td>
+                            <td>{{ cliente.cidade or '-' }}</td>
+                            
+                            <td class="text-center">
+                                <div class="btn-group">
+                                    <a href="{{ url_for('clientes.editar', id=cliente.id) }}" class="btn btn-sm btn-outline-primary" title="Editar">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                    <form action="{{ url_for('clientes.excluir', id=cliente.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Deseja realmente excluir ou inativar o cliente {{ cliente.nome }}?')">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr><td colspan="8" class="text-center py-5 text-muted">Nenhum cliente encontrado com os filtros aplicados.</td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</form>
+
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
+<script src="https://code.jquery.com/jquery-3.7.0.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+
+<script>
+$(document).ready(function() {
+    // Inicialização básica do DataTables (apenas para paginação e visual)
+    var table = $('#tabela-clientes').DataTable({
+        language: {
+            url: '//cdn.datatables.net/plug-ins/1.13.6/i18n/pt-BR.json'
+        },
+        dom: 'rtip',
+        pageLength: 15,
+        orderCellsTop: true,
+        order: [[2, 'asc']]
+    });
+
+    // Ao apertar a tecla "Enter" em qualquer campo de filtro das colunas, envia o formulário
+    $('.search-row input').on('keypress', function(e) {
+        if(e.which == 13) {
+            e.preventDefault();
+            $('#formFiltros').submit();
+        }
+    });
+
+    // Sincronização entre a busca de ID superior e a da coluna
+    $('#busca_id_coluna').on('input', function() {
+        $('#busca_id_direta').val(this.value);
+    });
+    $('#busca_id_direta').on('input', function() {
+        $('#busca_id_coluna').val(this.value);
+    });
+});
+</script>
+
+<style>
+    .search-row input { font-size: 0.8rem; padding: 2px 5px; border-radius: 4px; border: 1px solid #ced4da; }
+    .badge { width: 85px; }
+    .opacity-75 { opacity: 0.7; }
+    #busca_id_direta::-webkit-inner-spin-button { display: none; }
+    .text-decoration-line-through { text-decoration: line-through !important; }
+</style>
+{% endblock %}
